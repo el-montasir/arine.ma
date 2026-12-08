@@ -3,6 +3,7 @@ import express from 'express'
 import cors from 'cors'
 import helmet from 'helmet'
 import path from 'path'
+import net from 'net'
 import fs from 'fs'
 import { fileURLToPath } from 'url'
 import productRoutes from './routes/products.routes.js'
@@ -155,7 +156,32 @@ app.get('/api/health', async (req, res) => {
   try {
     const prismaMs = [await time(() => prisma.$queryRaw`SELECT 1`), await time(() => prisma.$queryRaw`SELECT 1`)]
     const sessionMs = await time(() => sessionPool.query('SELECT 1'))
-    res.json({ success: true, db: { prismaMs, sessionMs } })
+    // Raw network time to the database host (TCP connect), and where this
+    // replica runs, to tell network distance from database slowness.
+    const host = (() => {
+      try {
+        return new URL(process.env.DATABASE_URL).hostname
+      } catch {
+        return null
+      }
+    })()
+    const tcpMs = host
+      ? await time(
+          () =>
+            new Promise((resolve) => {
+              const socket = net.connect(5432, host, () => {
+                socket.destroy()
+                resolve()
+              })
+              socket.on('error', resolve)
+              socket.setTimeout(3000, () => {
+                socket.destroy()
+                resolve()
+              })
+            })
+        )
+      : null
+    res.json({ success: true, db: { prismaMs, sessionMs, tcpMs }, region: process.env.RAILWAY_REPLICA_REGION || null })
   } catch (err) {
     res.status(503).json({ success: false, error: { code: 'DB_DOWN', message: err.message } })
   }
