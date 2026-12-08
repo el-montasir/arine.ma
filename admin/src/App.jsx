@@ -18,6 +18,7 @@ import Categories from './pages/Categories.jsx'
 import Finance from './pages/Finance.jsx'
 import Sadaqat from './pages/Sadaqat.jsx'
 import CreateOrder from './pages/CreateOrder.jsx'
+import Visitors from './pages/Visitors.jsx'
 import Customers from './pages/Customers.jsx'
 import Banners from './pages/Banners.jsx'
 import StoreSettings from './pages/StoreSettings.jsx'
@@ -78,6 +79,14 @@ export default function App() {
           element={
             <PermissionGate permission="DASHBOARD_VIEW" showDeniedView>
               <Dashboard />
+            </PermissionGate>
+          }
+        />
+        <Route
+          path="visitors"
+          element={
+            <PermissionGate permission="DASHBOARD_VIEW" showDeniedView>
+              <Visitors />
             </PermissionGate>
           }
         />

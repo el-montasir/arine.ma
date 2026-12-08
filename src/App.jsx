@@ -12,6 +12,7 @@ import Toast from './components/Toast'
 import Home from './pages/Home'
 import AppErrorBoundary from './components/AppErrorBoundary'
 import { lazyPage } from './utils/chunk-reload'
+import { trackLiveView } from './utils/liveTracker'
 
 const Shop = lazyPage(() => import('./pages/Shop'))
 const BookDetails = lazyPage(() => import('./pages/BookDetails'))
@@ -35,6 +36,7 @@ function RouteTracker() {
     window.scrollTo(0, 0)
     captureAttribution()
     trackPageView()
+    trackLiveView(pathname)
   }, [pathname, search])
   return null
 }

@@ -24,6 +24,7 @@ import {
   CreditCard,
   RotateCcw,
   HandCoins,
+  Radio,
 } from 'lucide-react'
 import { useLanguage } from '../context/LanguageContext.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
@@ -43,6 +44,12 @@ export function SidebarContent({ onNavigate }) {
           label: t('navDashboard'),
           icon: LayoutDashboard,
           end: true,
+          permission: 'DASHBOARD_VIEW',
+        },
+        {
+          to: '/visitors',
+          label: t('navVisitors'),
+          icon: Radio,
           permission: 'DASHBOARD_VIEW',
         },
       ],

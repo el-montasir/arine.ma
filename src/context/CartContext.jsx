@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import api from '../utils/api'
 import { trackAddToCart } from '../utils/tracking'
+import { trackLiveCart } from '../utils/liveTracker'
 
 const CartContext = createContext(null)
 
@@ -97,6 +98,7 @@ export function CartProvider({ children }) {
     })
     showToast(`تمت إضافة «${book.title}» إلى السلة`)
     trackAddToCart(book, qty)
+    trackLiveCart()
   }
 
   const addPackageToCart = (pkg, qty = 1) => {
@@ -124,6 +126,7 @@ export function CartProvider({ children }) {
     })
     showToast(`تمت إضافة الباقة «${pkg.title}» إلى السلة`)
     trackAddToCart({ ...pkg, isPackage: true }, qty)
+    trackLiveCart()
   }
 
   const updateQuantity = (keyOrId, qty) => {

@@ -5,6 +5,7 @@ import { useLanguage } from '../context/LanguageContext'
 import { trackInitiateCheckout, generateClientEventId, getAttributionData } from '../utils/tracking'
 import api from '../utils/api'
 import { useCities, resolveCityKey } from '../utils/cities'
+import { trackLiveCheckout, trackLiveOrder } from '../utils/liveTracker'
 
 const INITIAL_FORM = {
   fullName: '',
@@ -34,6 +35,7 @@ export function useCheckout({ onSuccess } = {}) {
   useEffect(() => {
     if (items.length > 0) {
       trackInitiateCheckout(items, total)
+      trackLiveCheckout()
     }
   }, [])
 
@@ -105,6 +107,7 @@ export function useCheckout({ onSuccess } = {}) {
 
       // Success: the server confirmed the order.
       const order = res.order
+      trackLiveOrder(order.orderNumber)
       const receipt = {
         orderNumber: order.orderNumber,
         total: order.total,
