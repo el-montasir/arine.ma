@@ -42,24 +42,63 @@ function Bars({ rows, labelOf, valueOf, color = 'var(--purple)' }) {
   )
 }
 
-function SeriesChart({ series, hourly, language }) {
-  const max = Math.max(1, ...series.map((s) => s.visitors))
-  const label = (t) => {
-    const [d, h] = t.split('T')
+// Rounds the chart ceiling up to a friendly number (1, 2, 5, 10, 20, 50…).
+function niceMax(n) {
+  if (n <= 4) return 4
+  const p = 10 ** Math.floor(Math.log10(n))
+  return [1, 2, 2.5, 5, 10].map((m) => m * p).find((m) => m >= n)
+}
+
+function SeriesChart({ series, hourly, language, t }) {
+  const top = niceMax(Math.max(0, ...series.map((s) => s.visitors)))
+  const total = series.reduce((a, s) => a + s.visitors, 0)
+  // Show at most ~8 axis labels so they never overlap.
+  const every = Math.max(1, Math.ceil(series.length / 8))
+  const label = (key) => {
+    const [d, h] = key.split('T')
     if (hourly) return `${h}h`
     const [, m, day] = d.split('-')
     return language === 'en' ? `${m}/${day}` : `${day}/${m}`
   }
-  if (!series.length) return <p className="py-10 text-center text-xs text-[var(--ink-soft)]">—</p>
+  if (!series.length || !total) return <p className="py-14 text-center text-xs text-[var(--ink-soft)]">{t('visNoData')}</p>
   return (
-    <div dir="ltr" className="flex h-44 items-end gap-1 overflow-x-auto pb-5 pt-2">
-      {series.map((s) => (
-        <div key={s.t} className="group relative flex min-w-[14px] flex-1 flex-col items-center justify-end" style={{ height: '100%' }}>
-          <span className="absolute -top-1 hidden rounded bg-[var(--ink)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--card)] group-hover:block">{s.visitors}</span>
-          <div className="w-full rounded-t-[4px] bg-[var(--purple)]/80 transition-colors group-hover:bg-[var(--purple)]" style={{ height: `${(s.visitors / max) * 100}%`, minHeight: 2 }} />
-          <span className="absolute -bottom-5 text-[9px] text-[var(--ink-soft)]">{label(s.t)}</span>
+    <div dir="ltr" className="flex gap-2 pt-2">
+      {/* Y axis */}
+      <div className="flex h-44 w-6 shrink-0 flex-col justify-between text-end text-[10px] tabular-nums text-[var(--ink-soft)]">
+        <span>{top}</span>
+        <span>{top / 2}</span>
+        <span>0</span>
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="relative h-44">
+          {[0, 50, 100].map((p) => (
+            <div key={p} className="absolute inset-x-0 border-t border-dashed border-[var(--line)]" style={{ top: `${p}%` }} />
+          ))}
+          <div className="absolute inset-0 flex items-end gap-[3px]">
+            {series.map((s) => (
+              <div key={s.t} className="group relative flex h-full flex-1 items-end justify-center">
+                {s.visitors > 0 ? (
+                  <span className="pointer-events-none absolute z-10 hidden whitespace-nowrap rounded-md bg-[var(--ink)] px-2 py-1 text-[10px] font-semibold text-[var(--card)] shadow group-hover:block" style={{ bottom: `calc(${(s.visitors / top) * 100}% + 6px)` }}>
+                    {label(s.t)} · {s.visitors}
+                  </span>
+                ) : null}
+                <div
+                  className={`w-full max-w-[22px] rounded-t-[5px] transition-colors ${s.visitors ? 'bg-[var(--purple)]/75 group-hover:bg-[var(--purple)]' : 'bg-[var(--line)]'}`}
+                  style={{ height: s.visitors ? `${(s.visitors / top) * 100}%` : 2 }}
+                />
+              </div>
+            ))}
+          </div>
         </div>
-      ))}
+        {/* X axis */}
+        <div className="mt-1.5 flex gap-[3px]">
+          {series.map((s, i) => (
+            <span key={s.t} className="flex-1 text-center text-[10px] text-[var(--ink-soft)]">
+              {i % every === 0 ? label(s.t) : ''}
+            </span>
+          ))}
+        </div>
+      </div>
     </div>
   )
 }
@@ -136,7 +175,7 @@ export default function Visitors() {
 
           <Card>
             <h3 className="mb-1 text-sm font-bold text-[var(--ink)]">{t(s.range.hourly ? 'visChartHourly' : 'visChartDaily')}</h3>
-            <SeriesChart series={s.series} hourly={s.range.hourly} language={language} />
+            <SeriesChart series={s.series} hourly={s.range.hourly} language={language} t={t} />
           </Card>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

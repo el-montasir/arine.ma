@@ -74,7 +74,7 @@ export default function LiveVisitors({ live, error }) {
 
   useEffect(() => {
     if (map.current || !el.current) return
-    map.current = L.map(el.current, { zoomControl: false, attributionControl: true, worldCopyJump: true, minZoom: 2 })
+    map.current = L.map(el.current, { zoomControl: false, attributionControl: true, worldCopyJump: true, minZoom: 2, scrollWheelZoom: false })
     map.current.fitBounds(MOROCCO_BOUNDS)
     L.control.zoom({ position: 'topright' }).addTo(map.current)
     layer.current = L.layerGroup().addTo(map.current)

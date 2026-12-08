@@ -366,6 +366,9 @@ table.orders-table tr:hover {
 .arine-bubble.is-selected .arine-bubble-core { outline: 3px solid var(--c); outline-offset: 3px; }
 @keyframes arine-pulse { 0% { transform: scale(0.7); opacity: 0.9; } 100% { transform: scale(1.6); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .arine-bubble-pulse { animation: none; } }
-.leaflet-container { font: inherit; background: var(--bg); }
-.arine-tiles { filter: grayscale(1) contrast(0.85) brightness(1.08); }
-.arine-tiles-dark { filter: grayscale(1) invert(1) contrast(0.8) brightness(0.9); }
+.leaflet-container { font: inherit; background: #aad3df; }
+.dark-theme .leaflet-container { background: #1d3640; }
+/* Real map colours (sea, land, roads), just a little softer so the bubbles
+   stay readable. Dark mode flips lightness but keeps the hues. */
+.arine-tiles { filter: saturate(0.8) contrast(0.95) brightness(1.02); }
+.arine-tiles-dark { filter: invert(1) hue-rotate(180deg) saturate(0.7) brightness(0.9) contrast(0.9); }

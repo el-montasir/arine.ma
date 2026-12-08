@@ -239,11 +239,24 @@ export async function getVisitorReport({ start, end, hourly }) {
              count(*) FILTER (WHERE "addedToCart") AS carts,
              count(*) FILTER (WHERE "reachedCheckout") AS checkouts
       FROM site_sessions WHERE "startedAt" >= ${start} AND "startedAt" < ${end}`,
+    // Every hour/day of the range up to now, empty ones included, so the
+    // chart keeps a real time axis.
     prisma.$queryRaw`
-      SELECT to_char(date_trunc(${bucket}, "startedAt" AT TIME ZONE ${TZ}), 'YYYY-MM-DD"T"HH24') AS t,
-             count(DISTINCT "visitorId") AS visitors, count(*) AS sessions
-      FROM site_sessions WHERE "startedAt" >= ${start} AND "startedAt" < ${end}
-      GROUP BY 1 ORDER BY 1`,
+      WITH buckets AS (
+        SELECT generate_series(
+          date_trunc(${bucket}, ${start}::timestamptz AT TIME ZONE ${TZ}),
+          date_trunc(${bucket}, (least(${end}::timestamptz, now()) - interval '1 second') AT TIME ZONE ${TZ}),
+          ('1 ' || ${bucket})::interval) AS b
+      ), counts AS (
+        SELECT date_trunc(${bucket}, "startedAt" AT TIME ZONE ${TZ}) AS b,
+               count(DISTINCT "visitorId") AS visitors, count(*) AS sessions
+        FROM site_sessions WHERE "startedAt" >= ${start} AND "startedAt" < ${end}
+        GROUP BY 1
+      )
+      SELECT to_char(buckets.b, 'YYYY-MM-DD"T"HH24') AS t,
+             coalesce(counts.visitors, 0) AS visitors, coalesce(counts.sessions, 0) AS sessions
+      FROM buckets LEFT JOIN counts ON counts.b = buckets.b
+      ORDER BY buckets.b`,
     prisma.$queryRaw`
       SELECT coalesce(city, '') AS city, coalesce(country, '') AS country, count(DISTINCT "visitorId") AS visitors
       FROM site_sessions WHERE "startedAt" >= ${start} AND "startedAt" < ${end}
