@@ -17,7 +17,8 @@ import adminRoutes from './routes/admin/index.js'
 import sitemapRoutes from './routes/sitemap.routes.js'
 import webhookRoutes from './routes/webhooks.routes.js'
 import liveRoutes from './routes/live.routes.js'
-import { sessionMiddleware } from './lib/session.js'
+import { sessionMiddleware, sessionPool } from './lib/session.js'
+import { prisma } from './lib/prisma.js'
 import { isR2Configured, getFromStorage } from './lib/storage.js'
 import { notFoundHandler, errorHandler } from './middleware/error.middleware.js'
 import { publicCache, invalidatePublicCacheOnWrite } from './middleware/public-cache.middleware.js'
@@ -143,7 +144,22 @@ app.get('/uploads/*', async (req, res, next) => {
 app.use('/sitemap.xml', sitemapRoutes)
 
 // Health check
-app.get('/api/health', (_req, res) => res.json({ success: true, message: 'ok' }))
+app.get('/api/health', async (req, res) => {
+  // ?db=1 reports database round-trip times (SELECT 1 only) for diagnosis.
+  if (req.query.db !== '1') return res.json({ success: true, message: 'ok' })
+  const time = async (fn) => {
+    const t = process.hrtime.bigint()
+    await fn()
+    return Math.round(Number(process.hrtime.bigint() - t) / 1e6)
+  }
+  try {
+    const prismaMs = [await time(() => prisma.$queryRaw`SELECT 1`), await time(() => prisma.$queryRaw`SELECT 1`)]
+    const sessionMs = await time(() => sessionPool.query('SELECT 1'))
+    res.json({ success: true, db: { prismaMs, sessionMs } })
+  } catch (err) {
+    res.status(503).json({ success: false, error: { code: 'DB_DOWN', message: err.message } })
+  }
+})
 
 // Public (customer-facing) API. Catalog/config reads are identical for every
 // visitor, so they go through a short in-memory cache (orders never do).

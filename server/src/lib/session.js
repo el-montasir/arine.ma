@@ -14,7 +14,14 @@ if (!SESSION_SECRET) {
 const PGStore = connectPgSimple(session)
 const { Pool } = pg
 
-const sessionPool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5 })
+// Keep connections warm: the admin polls every few seconds, and a fresh TLS
+// connection to the database costs far more than the query itself.
+export const sessionPool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  max: 5,
+  idleTimeoutMillis: 5 * 60 * 1000,
+  keepAlive: true,
+})
 sessionPool.on('error', (err) => {
   console.error('[SESSION_POOL_ERROR] Unexpected error on idle client:', err.message)
 })
@@ -23,6 +30,9 @@ export const sessionMiddleware = session({
   store: new PGStore({
     pool: sessionPool,
     createTableIfMissing: true, // creates the "session" table on first use
+    // Sessions have a fixed 12 h lifetime (no rolling), so refreshing the
+    // expiry on every request would only cost an UPDATE per admin call.
+    disableTouch: true,
   }),
   name: 'arine.admin.sid', // distinct from any future user-facing cookie
   secret: SESSION_SECRET,
