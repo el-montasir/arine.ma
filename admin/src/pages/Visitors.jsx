@@ -1,17 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import L from 'leaflet'
-import 'leaflet/dist/leaflet.css'
-import { Radio, Users, MousePointerClick, ShoppingCart, CreditCard, PackageCheck, Smartphone, Monitor, Tablet, MapPin } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Radio, Users, MousePointerClick, ShoppingCart, CreditCard, PackageCheck } from 'lucide-react'
 import useFetch from '../lib/useFetch.js'
 import { formatNumber } from '../lib/format.js'
 import { PageHeader, Card, StatCard } from '../components/ui/Card.jsx'
 import ErrorBanner from '../components/ui/ErrorBanner.jsx'
 import Spinner from '../components/ui/Spinner.jsx'
 import { useLanguage } from '../context/LanguageContext.jsx'
+import LiveVisitors from '../components/LiveVisitors.jsx'
 
 const RANGES = ['today', 'yesterday', '7d', '30d', 'month', 'lastmonth', 'custom']
-const DEVICE_ICON = { mobile: Smartphone, tablet: Tablet, desktop: Monitor }
-const MOROCCO = [31.8, -7.1]
 
 // Re-fetches a path every `ms` without flashing the loading state.
 function usePolling(path, ms) {
@@ -23,54 +20,6 @@ function usePolling(path, ms) {
     return () => clearInterval(id)
   }, [path, ms, reload])
   return result
-}
-
-function LiveMap({ visitors }) {
-  const el = useRef(null)
-  const map = useRef(null)
-  const layer = useRef(null)
-
-  useEffect(() => {
-    if (map.current || !el.current) return
-    map.current = L.map(el.current, { zoomControl: true, attributionControl: true }).setView(MOROCCO, 5)
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 12,
-      attribution: '© OpenStreetMap',
-    }).addTo(map.current)
-    layer.current = L.layerGroup().addTo(map.current)
-    return () => {
-      map.current?.remove()
-      map.current = null
-    }
-  }, [])
-
-  // One circle per city, sized by how many people are there right now.
-  useEffect(() => {
-    if (!layer.current) return
-    layer.current.clearLayers()
-    const groups = new Map()
-    for (const v of visitors) {
-      if (v.lat == null || v.lon == null) continue
-      const key = `${v.lat},${v.lon}`
-      const g = groups.get(key) || { lat: v.lat, lon: v.lon, city: v.city, n: 0, checkout: 0 }
-      g.n += 1
-      if (v.kind === 'checkout') g.checkout += 1
-      groups.set(key, g)
-    }
-    for (const g of groups.values()) {
-      L.circleMarker([g.lat, g.lon], {
-        radius: 7 + Math.min(g.n, 10) * 2,
-        color: g.checkout ? '#16a34a' : '#7c3aed',
-        weight: 2,
-        fillColor: g.checkout ? '#22c55e' : '#8b5cf6',
-        fillOpacity: 0.45,
-      })
-        .bindTooltip(`${g.city || '—'} · ${g.n}`, { direction: 'top' })
-        .addTo(layer.current)
-    }
-  }, [visitors])
-
-  return <div ref={el} className="h-[340px] w-full overflow-hidden rounded-[12px] border border-[var(--line)] sm:h-[420px]" style={{ zIndex: 0 }} />
 }
 
 function Bars({ rows, labelOf, valueOf, color = 'var(--purple)' }) {
@@ -130,10 +79,6 @@ export default function Visitors() {
   const s = summary.data
   const pct = (a, b) => (b ? `${Math.round((a / b) * 1000) / 10}%` : '—')
 
-  const kindLabel = (v) => {
-    if (v.title) return v.title
-    return t(`visKind_${v.kind}`)
-  }
   const sourceLabel = (k) => t(`visSource_${k}`)
   const funnel = useMemo(
     () =>
@@ -152,54 +97,7 @@ export default function Visitors() {
     <div className="space-y-4">
       <PageHeader title={t('visTitle')} subtitle={t('visSubtitle')} />
 
-      {/* Live */}
-      <Card>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--ink)]">
-            <span className="relative flex h-2.5 w-2.5">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--green)] opacity-60" />
-              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[var(--green)]" />
-            </span>
-            {t('visLiveTitle')}
-          </h2>
-          <div className="flex flex-wrap gap-2 text-xs">
-            <span className="rounded-full bg-[var(--green-bg)] px-3 py-1 font-bold text-[var(--green)]">
-              {t('visOnline', { n: lv?.online ?? 0 })}
-            </span>
-            <span className="rounded-full bg-[var(--orange-bg)] px-3 py-1 font-semibold text-[var(--orange)]">{t('visInCart', { n: lv?.inCart ?? 0 })}</span>
-            <span className="rounded-full bg-[var(--purple-bg)] px-3 py-1 font-semibold text-[var(--purple)]">{t('visInCheckout', { n: lv?.inCheckout ?? 0 })}</span>
-          </div>
-        </div>
-        {live.error ? <ErrorBanner message={live.error} /> : null}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          <div className="lg:col-span-2">
-            <LiveMap visitors={lv?.visitors || []} />
-          </div>
-          <div className="max-h-[420px] space-y-1.5 overflow-y-auto">
-            {(lv?.visitors || []).length === 0 ? (
-              <p className="py-10 text-center text-xs text-[var(--ink-soft)]">{t('visNobody')}</p>
-            ) : (
-              lv.visitors.map((v) => {
-                const DeviceIcon = DEVICE_ICON[v.device] || Monitor
-                return (
-                  <div key={v.id} className="flex items-start gap-2.5 rounded-[10px] border border-[var(--line)] px-3 py-2 text-xs">
-                    <DeviceIcon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--ink-soft)]" aria-hidden="true" />
-                    <div className="min-w-0 flex-1">
-                      <p className="flex items-center gap-1 font-bold text-[var(--ink)]">
-                        <MapPin className="h-3 w-3 text-[var(--purple)]" aria-hidden="true" />
-                        {v.city || t('visUnknownCity')}
-                        {v.country && v.country !== 'MA' ? <span className="font-normal text-[var(--ink-soft)]">({v.country})</span> : null}
-                      </p>
-                      <p className="truncate text-[var(--ink-soft)]">{kindLabel(v)}</p>
-                    </div>
-                    <span className="shrink-0 rounded-full bg-[var(--bg)] px-2 py-0.5 text-[10px] text-[var(--ink-soft)]">{sourceLabel(v.source)}</span>
-                  </div>
-                )
-              })
-            )}
-          </div>
-        </div>
-      </Card>
+      <LiveVisitors live={lv} error={live.error} />
 
       {/* Range */}
       <div className="flex flex-wrap items-center gap-1.5">
