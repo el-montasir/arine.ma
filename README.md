@@ -1,182 +1,179 @@
-# مكتبة أرين للكتب الشرعية — Arine Bookstore
+<div align="center">
 
-A Moroccan Islamic bookstore: **React + Vite** frontend backed by a self-hosted **Node.js / Express + Prisma + PostgreSQL** REST API, with a working Arabic RTL checkout (الدفع عند الاستلام / cash on delivery).
+<img src="public/logo.png" alt="Arine" width="84" />
 
-```
-React + Vite
-      ↓
-REST API
-      ↓
-Node.js + Express
-      ↓
-Prisma
-      ↓
-PostgreSQL
-```
+# Arine Bookstore
+
+**An Arabic-first online bookstore for Morocco: storefront, admin panel and REST API.**
+
+[![Live](https://img.shields.io/badge/live-arine.ma-6d28d9?style=flat-square)](https://arine.ma)
+![React](https://img.shields.io/badge/React-19-149eca?style=flat-square&logo=react&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-8-646cff?style=flat-square&logo=vite&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-Express-3c873a?style=flat-square&logo=nodedotjs&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Prisma-336791?style=flat-square&logo=postgresql&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind-4-38bdf8?style=flat-square&logo=tailwindcss&logoColor=white)
+
+<br />
+
+<img src="docs/screenshots/store-home.webp" alt="Storefront home page" width="100%" />
+
+</div>
 
 ---
 
-## Requirements
+## Overview
 
-- **Node.js** ≥ 20 (tested on 24)
-- **npm** ≥ 10
-- **Docker** + **Docker Compose** (to run PostgreSQL) — *or* any PostgreSQL 14+ instance
+Arine is a complete e-commerce system for an Islamic bookstore in Morocco. It has three parts:
 
-## Quick start
+| App | Path | What it does |
+| --- | --- | --- |
+| **Storefront** | [`src/`](src) | Right-to-left Arabic shop: catalog, book bundles, cart, cash-on-delivery checkout, order tracking |
+| **Admin panel** | [`admin/`](admin) | Orders, catalog, stock, suppliers, finance, live visitors, marketing and team management (Arabic, French, English) |
+| **API** | [`server/`](server) | Express + Prisma REST API on PostgreSQL. Session auth, role-based permissions, courier integration |
 
-### 1. Start PostgreSQL
+## Screenshots
 
-```bash
-docker compose up -d
+<table>
+  <tr>
+    <td width="72%"><img src="docs/screenshots/store-book.webp" alt="Book page" /></td>
+    <td width="28%"><img src="docs/screenshots/store-mobile.webp" alt="Mobile storefront" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Book page</sub></td>
+    <td align="center"><sub>Mobile</sub></td>
+  </tr>
+</table>
+
+<img src="docs/screenshots/admin-dashboard.webp" alt="Admin dashboard" width="100%" />
+<p align="center"><sub>Admin dashboard</sub></p>
+
+<img src="docs/screenshots/admin-visitors.webp" alt="Live visitors map" width="100%" />
+<p align="center"><sub>Live visitors: who is on the store right now, where they are and how far they got</sub></p>
+
+<img src="docs/screenshots/admin-orders.webp" alt="Orders" width="100%" />
+<p align="center"><sub>Orders with inline status changes</sub></p>
+
+> Admin screenshots use demo data.
+
+## Features
+
+### Storefront
+- Arabic RTL interface built for phones first
+- Catalog with categories, search, sorting, favorites and book bundles ("packages")
+- Cash-on-delivery checkout. Prices, shipping and totals are always recalculated on the server
+- Order tracking page with five clear delivery steps
+- Responsive WebP images, lazy-loaded pages and a long-cached vendor bundle
+- Meta Pixel and Conversions API events (view, add to cart, checkout, purchase)
+
+### Admin panel
+- **Orders:** status changes from the list, mobile order cards, orders typed in by hand (WhatsApp, phone, shop), including books not listed on the site
+- **Delivery:** confirmed orders are registered with the courier (Digylog). Status updates come back through a webhook and a 15-minute sync
+- **Catalog:** books, bundles, categories, banners, images stored on Cloudflare R2
+- **Stock and procurement:** stock movements, low-stock alerts, suppliers, purchase orders, supplier payments and returns
+- **Finance:** profit per order, extra charges, and a configurable charity share (sadaqa) taken from profit
+- **Live visitors:** map of visitors by city, cart and checkout funnel, traffic sources, devices and most-viewed books. Only the city is stored, never the IP address
+- **Team:** admin accounts with role-based permissions, activity log, browser push notifications for new orders
+- Arabic, French and English. Light and dark themes
+
+### API
+- Consistent JSON envelope: `{ success, data }` / `{ success: false, error: { code, message } }`
+- Input validation with Zod, Helmet security headers, rate limiting
+- Sessions stored in PostgreSQL. Short in-memory cache for public catalog endpoints, cleared on every admin write
+- 40+ Prisma models with versioned migrations
+
+## Tech stack
+
+| Layer | Tools |
+| --- | --- |
+| Frontend | React 19, React Router 7, Vite 8, Tailwind CSS 4, Lucide icons, Leaflet |
+| Backend | Node.js, Express 4, Prisma 6, Zod, express-session, Helmet, sharp, web-push |
+| Data | PostgreSQL (Neon in production), Cloudflare R2 for uploads |
+| Hosting | Vercel (storefront and admin), Railway (API) |
+
+```
+Storefront (Vercel) ─┐
+                     ├──▶  API (Railway, Express + Prisma)  ──▶  PostgreSQL (Neon)
+Admin panel (Vercel) ┘              │
+                                    ├──▶  Cloudflare R2 (images)
+                                    └──▶  Digylog (delivery)
 ```
 
-This starts `postgres:16-alpine` on `localhost:5432` with database `arine`, user `arine` and password `arine_dev_password` (all overridable through a root-level `.env` — see `docker-compose.yml`). The data survives restarts in the `postgres_data` volume.
+## Getting started
 
-### 2. Backend
+**Requirements:** Node.js 20+ and PostgreSQL 14+ (or Docker).
 
 ```bash
+# 1. Database
+docker compose up -d
+
+# 2. API  →  http://localhost:4000/api
 cd server
 npm install
-cp .env.example .env      # adjust DATABASE_URL if needed
-npm run db:migrate        # apply Prisma migrations + generate the client
-npm run db:seed           # load the existing Arine catalog into PostgreSQL
-npm run dev               # → http://localhost:4000/api
-```
+cp .env.example .env
+npm run db:migrate
+npm run db:seed
+npm run dev
 
-### 3. Frontend
-
-```bash
-# from the repo root
+# 3. Storefront  →  http://localhost:5173
+cd ..
 npm install
-cp .env.example .env      # sets VITE_API_URL=http://localhost:4000/api
-npm run dev               # → http://localhost:5173
+cp .env.example .env
+npm run dev
+
+# 4. Admin panel  →  http://localhost:5174
+cd admin
+npm install
+cp .env.example .env
+npm run dev
 ```
 
-Open http://localhost:5173, add a book to the cart, and check out.
+Create a local admin account with `node server/scripts/seed-admin.js`.
 
----
+### Environment variables
 
-## Environment variables
+Only the database and session settings are required locally. The others turn on optional integrations.
 
-| File                | Variable        | Default                              | Purpose                               |
-| ------------------- | --------------- | ------------------------------------ | ------------------------------------- |
-| `server/.env`       | `DATABASE_URL`  | `postgresql://arine:arine_dev_password@localhost:5432/arine` | PostgreSQL connection  |
-| `server/.env`       | `PORT`          | `4000`                               | API port                              |
-| `server/.env`       | `FRONTEND_URL`  | `http://localhost:5173`              | Allowed CORS origin                   |
-| root `.env`         | `VITE_API_URL`  | `http://localhost:4000/api`          | API base URL used by the frontend     |
+| Where | Variables |
+| --- | --- |
+| `server/.env` (required) | `DATABASE_URL`, `DIRECT_URL`, `SESSION_SECRET`, `PORT`, `FRONTEND_URL`, `ADMIN_URL` |
+| `server/.env` (optional) | `R2_*` (image storage), `DIGYLOG_*` (delivery), `META_*` (Meta Pixel / Conversions API), `VAPID_*` (push notifications), `TRUST_PROXY` |
+| `.env`, `admin/.env` | `VITE_API_URL` |
 
-Compose overrides (`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`) can be set at the repo root in a `.env` — defaults match the example `DATABASE_URL`.
+Never commit real `.env` files. They are git-ignored.
 
-Never commit real `.env` files — they are git-ignored (`.env`, `.env.*`, `!.env.example`).
+## Scripts
 
-## Database
+| Command | Where | Description |
+| --- | --- | --- |
+| `npm run dev` | root, `admin/`, `server/` | Start in development mode |
+| `npm run build` | root, `admin/` | Production build |
+| `npm run lint` | root, `admin/` | Lint with oxlint |
+| `npm run db:migrate` | `server/` | Apply migrations and generate the Prisma client |
+| `npm run db:migrate:dev` | `server/` | Create a new migration |
+| `npm run db:seed` | `server/` | Load the sample catalog |
 
-Models (see `server/prisma/schema.prisma`): `Category`, `Product`, `Order`, `OrderItem`, plus the `OrderStatus` and `PaymentMethod` enums.
-
-```bash
-npm run db:migrate       # prisma migrate deploy + generate client
-npm run db:migrate:dev   # interactive dev migration (creates next migration)
-npm run db:seed          # reset + re-seed catalog deterministically (preserves product ids 1..18)
-npm run db:reset         # drop, re-migrate, re-seed
-npm run db:generate      # regenerate the Prisma client
-```
-
-**Products & categories** come from the existing frontend catalog (`src/data/books.js`, `src/data/categories.js`). The seed is safe to run repeatedly — it replaces the catalog and keeps the original numeric product IDs so the frontend cart/favorites stay compatible. Note that the seed resets catalog data (and any test orders) deterministically.
-
-## API
-
-All routes are prefixed `/api`. Success/error responses use a consistent envelope:
-
-```json
-{ "success": true, "data": [...] }
-{ "success": false, "error": { "code": "VALIDATION_ERROR", "message": "..." } }
-```
-
-| Method | Route                       | Description                                          |
-| ------ | --------------------------- | ---------------------------------------------------- |
-| GET    | `/api/health`               | Health check                                         |
-| GET    | `/api/products`             | All products (filtered catalog)                      |
-| GET    | `/api/products?search=...`  | Search by title / author / category                  |
-| GET    | `/api/products?category=...`| Filter by category slug **or** name                  |
-| GET    | `/api/products?sort=...`    | `popular` · `newest` · `price-asc` · `price-desc`    |
-| GET    | `/api/products/:id`         | Single product (404 if missing)                      |
-| GET    | `/api/categories`           | Categories with live product counts                  |
-| POST   | `/api/orders`               | Create an order (validated, prices computed server-side) |
-| GET    | `/api/orders/:orderNumber`  | Look up an order by its number (e.g. `AR-20260916-1234`) |
-
-### Placing an order
-
-```bash
-curl -X POST http://localhost:4000/api/orders \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "fullName": "محمد أمين",
-    "phone": "0612345678",
-    "city": "فاس",
-    "address": "شارع الحسن الثاني، رقم 123",
-    "note": "اتصل بي قبل التوصيل",
-    "paymentMethod": "CASH_ON_DELIVERY",
-    "items": [{ "productId": 1, "quantity": 2 }]
-  }'
-```
-
-- Required: `fullName`, `phone`, `city`, `address`, `paymentMethod`, `items` (≥ 1 item). `note` is optional.
-- **The backend trusts nothing from the browser for money.** Real product prices are read from PostgreSQL; `unitPrice`, `orderItem.totalPrice`, `subtotal`, `shipping`, and `total` are all computed server-side inside a single Prisma transaction. `productTitle` and `unitPrice` are stored as snapshots on each `OrderItem` so old orders stay historically correct.
-- Shipping: **subtotal ≥ 300 DH → free**, otherwise **25 DH**.
-- Order numbers look like `AR-YYYYMMDD-XXXX` and are unique (UNIQUE column + collision-retry).
-
-### Testing an order end-to-end
-
-1. Open http://localhost:5173 → **الكتب**
-2. Add a book, open the cart, go to **إتمام الطلب**
-3. Fill in the name, a Moroccan phone, city, address (note is optional), keep **الدفع عند الاستلام**
-4. Click **تأكيد الطلب** — the API validates, prices are recomputed server-side, the order is created, and you land on **/order-success** with the order number.
-5. Confirm in PostgreSQL: `docker exec -it arine_postgres psql -U arine -d arine -c "select * from orders order by id desc limit 1;"`.
-
-If the backend is unreachable the checkout shows an error, **keeps your cart and form data**, and lets you retry — nothing is cleared until the server confirms the order.
-
-## Troubleshooting
-
-- **`PrismaClientInitializationError / can't reach database`** — is PostgreSQL running? `docker compose ps`; then retry `npm run db:migrate`.
-- **Port 5432 already in use** — the included Docker Postgres defaults to `5432`; point `DATABASE_URL` at another instance/port instead.
-- **CORS errors in the browser** — make sure `server/.env` `FRONTEND_URL` matches the frontend origin exactly.
-- **Frontend shows the amber “local catalog” banner** — the API is down; the store still works with the bundled catalog. Fix the backend and reload.
-- **Seed says unknown category** — you added a book to `src/data/books.js` whose `category` doesn't exist in `src/data/categories.js`.
+Integration tests live in `server/scripts/test-*.mjs`. They refuse to run unless `DATABASE_URL` points to a database whose name contains `test`.
 
 ## Project structure
 
 ```
-├── docs/                     # Project documentation, guides, architecture & audits
-├── docker-compose.yml        # PostgreSQL
-├── src/                      # React frontend
-│   ├── context/CartContext.jsx
-│   ├── hooks/useProducts.js  # API-backed products (local fallback)
-│   ├── pages/                # Shop, BookDetails, Checkout, OrderSuccess, …
-│   ├── styles/tokens.css     # Central design tokens
-│   └── utils/api.js          # fetch wrapper (VITE_API_URL)
-├── admin/                    # Admin Panel (React + Vite SPA)
-│   ├── src/pages/            # Dashboard, Orders, Products, Packages, Settings, …
-│   └── src/context/          # Admin Auth, Theme, Language context
-└── server/                   # Express + Prisma backend
-    ├── prisma/schema.prisma  # models + enums
-    ├── prisma/seed.js        # catalog seed
-    ├── scripts/              # Migration, verification and test scripts
-    └── src/
-        ├── app.js            # middleware, routes, error handling
-        ├── routes/           # products · categories · orders · admin
-        ├── controllers/
-        ├── services/         # order pricing, auth, shipping, RBAC
-        ├── middleware/       # validation, auth, rate-limiting & error handling
-        └── utils/            # order-number, shipping rule, responses
+├── src/              Storefront (React)
+├── admin/            Admin panel (React)
+├── server/
+│   ├── prisma/       Schema, migrations, seed
+│   ├── scripts/      Tests and maintenance scripts
+│   └── src/
+│       ├── routes/       Public, admin and webhook routes
+│       ├── controllers/
+│       ├── services/     Orders, shipping, stock, procurement, analytics, marketing
+│       ├── middleware/   Auth, permissions, validation, caching, errors
+│       └── lib/          Prisma, sessions, storage
+├── docs/             Guides, architecture notes, screenshots
+└── docker-compose.yml
 ```
 
----
+More documentation is in [`docs/`](docs/README.md).
 
-## Documentation
+## License
 
-Comprehensive project documentation is available in the [`docs/`](./docs/README.md) directory:
-- [Admin Documentation](./docs/admin/)
-- [Architecture & Security](./docs/architecture/)
-- [Audit Reports](./docs/audits/)
-- [Design References](./docs/design-references/)
-- [Implementation Logs](./docs/logs/)
+Private project. All rights reserved.
