@@ -1,3 +1,4 @@
+import { lazy } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from './context/AuthContext.jsx'
 import { useLanguage } from './context/LanguageContext.jsx'
@@ -7,41 +8,43 @@ import PermissionGate from './components/PermissionGate.jsx'
 import Login from './pages/Login.jsx'
 import NotFound from './pages/NotFound.jsx'
 import AdminLayout from './layouts/AdminLayout.jsx'
-import Dashboard from './pages/Dashboard.jsx'
-import Orders from './pages/Orders.jsx'
-import OrderDetails from './pages/OrderDetails.jsx'
-import Products from './pages/Products.jsx'
-import ProductForm from './pages/ProductForm.jsx'
-import Packages from './pages/Packages.jsx'
-import PackageForm from './pages/PackageForm.jsx'
-import Categories from './pages/Categories.jsx'
-import Finance from './pages/Finance.jsx'
-import Sadaqat from './pages/Sadaqat.jsx'
-import CreateOrder from './pages/CreateOrder.jsx'
-import Visitors from './pages/Visitors.jsx'
-import Customers from './pages/Customers.jsx'
-import Banners from './pages/Banners.jsx'
-import StoreSettings from './pages/StoreSettings.jsx'
-import ShippingSettings from './pages/ShippingSettings.jsx'
-import Settings from './pages/Settings.jsx'
-import AdminTeam from './pages/AdminTeam.jsx'
-import ActivityLog from './pages/ActivityLog.jsx'
-import SecuritySettings from './pages/SecuritySettings.jsx'
-import MarketingOverview from './pages/MarketingOverview.jsx'
-import MarketingCampaigns from './pages/MarketingCampaigns.jsx'
-import MarketingTracking from './pages/MarketingTracking.jsx'
-import MarketingAttribution from './pages/MarketingAttribution.jsx'
-import MarketingCatalog from './pages/MarketingCatalog.jsx'
-import MarketingSettings from './pages/MarketingSettings.jsx'
-import Stock from './pages/Stock.jsx'
-import Suppliers from './pages/Suppliers.jsx'
-import SupplierDetails from './pages/SupplierDetails.jsx'
-import Purchases from './pages/Purchases.jsx'
-import CreatePurchase from './pages/CreatePurchase.jsx'
-import PurchaseDetails from './pages/PurchaseDetails.jsx'
-import Payments from './pages/Payments.jsx'
-import PurchaseReturns from './pages/PurchaseReturns.jsx'
-import PurchaseReturnDetails from './pages/PurchaseReturnDetails.jsx'
+
+// Pages load on first visit, so the admin starts with a small bundle.
+const Dashboard = lazy(() => import('./pages/Dashboard.jsx'))
+const Orders = lazy(() => import('./pages/Orders.jsx'))
+const OrderDetails = lazy(() => import('./pages/OrderDetails.jsx'))
+const Products = lazy(() => import('./pages/Products.jsx'))
+const ProductForm = lazy(() => import('./pages/ProductForm.jsx'))
+const Packages = lazy(() => import('./pages/Packages.jsx'))
+const PackageForm = lazy(() => import('./pages/PackageForm.jsx'))
+const Categories = lazy(() => import('./pages/Categories.jsx'))
+const Finance = lazy(() => import('./pages/Finance.jsx'))
+const Sadaqat = lazy(() => import('./pages/Sadaqat.jsx'))
+const CreateOrder = lazy(() => import('./pages/CreateOrder.jsx'))
+const Visitors = lazy(() => import('./pages/Visitors.jsx'))
+const Customers = lazy(() => import('./pages/Customers.jsx'))
+const Banners = lazy(() => import('./pages/Banners.jsx'))
+const StoreSettings = lazy(() => import('./pages/StoreSettings.jsx'))
+const ShippingSettings = lazy(() => import('./pages/ShippingSettings.jsx'))
+const Settings = lazy(() => import('./pages/Settings.jsx'))
+const AdminTeam = lazy(() => import('./pages/AdminTeam.jsx'))
+const ActivityLog = lazy(() => import('./pages/ActivityLog.jsx'))
+const SecuritySettings = lazy(() => import('./pages/SecuritySettings.jsx'))
+const MarketingOverview = lazy(() => import('./pages/MarketingOverview.jsx'))
+const MarketingCampaigns = lazy(() => import('./pages/MarketingCampaigns.jsx'))
+const MarketingTracking = lazy(() => import('./pages/MarketingTracking.jsx'))
+const MarketingAttribution = lazy(() => import('./pages/MarketingAttribution.jsx'))
+const MarketingCatalog = lazy(() => import('./pages/MarketingCatalog.jsx'))
+const MarketingSettings = lazy(() => import('./pages/MarketingSettings.jsx'))
+const Stock = lazy(() => import('./pages/Stock.jsx'))
+const Suppliers = lazy(() => import('./pages/Suppliers.jsx'))
+const SupplierDetails = lazy(() => import('./pages/SupplierDetails.jsx'))
+const Purchases = lazy(() => import('./pages/Purchases.jsx'))
+const CreatePurchase = lazy(() => import('./pages/CreatePurchase.jsx'))
+const PurchaseDetails = lazy(() => import('./pages/PurchaseDetails.jsx'))
+const Payments = lazy(() => import('./pages/Payments.jsx'))
+const PurchaseReturns = lazy(() => import('./pages/PurchaseReturns.jsx'))
+const PurchaseReturnDetails = lazy(() => import('./pages/PurchaseReturnDetails.jsx'))
 
 function RequireAuth({ children }) {
   const { admin, loading } = useAuth()

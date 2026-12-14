@@ -1,5 +1,9 @@
 import { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react'
-import { translations } from '../i18n/translations.js'
+import ar from '../i18n/ar.js'
+
+// Arabic ships with the app; French and English are fetched only when chosen.
+const LOADERS = { fr: () => import('../i18n/fr.js'), en: () => import('../i18n/en.js') }
+const loaded = { ar }
 
 const LanguageContext = createContext(null)
 
@@ -19,18 +23,43 @@ export function LanguageProvider({ children }) {
     return 'ar' // default is Arabic
   })
 
+  const [dicts, setDicts] = useState(loaded)
+  const fetchDict = useCallback(async (lang) => {
+    if (loaded[lang]) return true
+    try {
+      loaded[lang] = (await LOADERS[lang]()).default
+      setDicts({ ...loaded })
+      return true
+    } catch {
+      return false // offline: stay on the current language
+    }
+  }, [])
+
+  // A saved French/English choice: fetch its strings once at start-up.
+  useEffect(() => {
+    if (loaded[language]) return
+    fetchDict(language).then((ok) => {
+      if (!ok) setLanguageState('ar')
+    })
+  }, [language, fetchDict])
+
   const isRTL = language === 'ar'
   const dir = isRTL ? 'rtl' : 'ltr'
 
-  const setLanguage = useCallback((lang) => {
-    if (!SUPPORTED_LANGS.includes(lang)) return
-    setLanguageState(lang)
-    try {
-      localStorage.setItem(STORAGE_KEY, lang)
-    } catch {
-      // ignore
-    }
-  }, [])
+  // Switch only once the new strings are here, so the screen never blanks.
+  const setLanguage = useCallback(
+    async (lang) => {
+      if (!SUPPORTED_LANGS.includes(lang)) return
+      if (!(await fetchDict(lang))) return
+      setLanguageState(lang)
+      try {
+        localStorage.setItem(STORAGE_KEY, lang)
+      } catch {
+        // ignore
+      }
+    },
+    [fetchDict]
+  )
 
   // Sync with HTML root document
   useEffect(() => {
@@ -48,8 +77,8 @@ export function LanguageProvider({ children }) {
   // Translation function
   const t = useCallback(
     (key, params = {}) => {
-      const dict = translations[language] || translations.ar
-      let val = dict[key] ?? translations.ar[key] ?? key
+      const dict = dicts[language] || ar
+      let val = dict[key] ?? ar[key] ?? key
 
       if (typeof val === 'string' && params && typeof params === 'object') {
         Object.entries(params).forEach(([pKey, pVal]) => {
@@ -58,7 +87,7 @@ export function LanguageProvider({ children }) {
       }
       return val
     },
-    [language]
+    [language, dicts]
   )
 
   const value = useMemo(
@@ -73,6 +102,9 @@ export function LanguageProvider({ children }) {
     [language, setLanguage, dir, isRTL, t]
   )
 
+  // A saved French/English choice renders once its strings arrive (no flash
+  // of Arabic text).
+  if (!dicts[language]) return null
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>
 }
 
