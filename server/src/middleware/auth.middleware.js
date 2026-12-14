@@ -1,6 +1,7 @@
 import { prisma } from '../lib/prisma.js'
 import { errorResponse } from '../utils/api-response.js'
 import { hasPermission } from '../constants/permissions.js'
+import { bearerKey, verifyApiKey, keyAllows, keyRouteAllowed } from '../lib/api-token.js'
 
 // Server-side authorization gate for every /api/admin route.
 // The browser can never mark itself authenticated — the session id is a random
@@ -8,6 +9,22 @@ import { hasPermission } from '../constants/permissions.js'
 // the database on every request so role/deactivation changes apply immediately.
 export async function requireAuth(req, res, next) {
   try {
+    // AI assistant key (MCP): acts as its admin, limited to the key's scopes.
+    const key = bearerKey(req)
+    if (key) {
+      const path = req.originalUrl.split('?')[0].replace(/^\/api\/admin/, '')
+      if (!keyRouteAllowed(req.method, path)) {
+        return errorResponse(res, 403, 'PERMISSION_DENIED', 'هذا المفتاح لا يسمح بهذا الإجراء')
+      }
+      const found = await verifyApiKey(key)
+      if (!found) return errorResponse(res, 401, 'UNAUTHORIZED', 'مفتاح غير صالح أو ملغى')
+      const label = found.admin.name || found.admin.username
+      // The name shows up in the activity log, so AI actions are recognisable.
+      req.admin = { ...found.admin, name: `${label} (AI: ${found.token.name})` }
+      req.apiToken = found.token
+      return next()
+    }
+
     const adminId = req.session?.adminId
     if (!adminId) {
       return errorResponse(res, 401, 'UNAUTHORIZED', 'يرجى تسجيل الدخول')
@@ -48,11 +65,17 @@ export async function requireAuth(req, res, next) {
 
 export function requireRole(...roles) {
   return (req, res, next) => {
-    if (!req.admin || !roles.includes(req.admin.role)) {
+    if (!req.admin || req.apiToken || !roles.includes(req.admin.role)) {
       return errorResponse(res, 403, 'FORBIDDEN', 'لا تملك صلاحية هذه العملية')
     }
     next()
   }
+}
+
+// Session-only routes (account, security, API keys): an AI key is refused.
+export function requireSession(req, res, next) {
+  if (req.apiToken) return errorResponse(res, 403, 'PERMISSION_DENIED', 'هذا المفتاح لا يسمح بهذا الإجراء')
+  next()
 }
 
 /**
@@ -63,6 +86,11 @@ export function requirePermission(...permissions) {
   return (req, res, next) => {
     if (!req.admin) {
       return errorResponse(res, 401, 'UNAUTHORIZED', 'يرجى تسجيل الدخول')
+    }
+
+    if (req.apiToken) {
+      if (permissions.some((p) => keyAllows(req.admin, req.apiToken, p))) return next()
+      return errorResponse(res, 403, 'PERMISSION_DENIED', 'هذا المفتاح لا يسمح بهذا الإجراء')
     }
 
     if (req.admin.role === 'SUPER_ADMIN') {

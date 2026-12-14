@@ -320,6 +320,7 @@ model Admin {
   createdPurchasePayments PurchasePayment[] @relation("PurchasePaymentCreatedBy")
   createdPurchaseReturns PurchaseReturn[] @relation("PurchaseReturnCreatedBy")
   pushSubscriptions AdminPushSubscription[]
+  apiTokens ApiToken[]
 
   @@map("admins")
 }
@@ -1054,4 +1055,24 @@ model SiteItemView {
 
   @@id([day, itemType, itemId])
   @@map("site_item_views")
+}
+
+// Keys that let an AI assistant (MCP) act on the admin panel as an admin.
+// Only the SHA-256 of the key is stored; the key itself is shown once.
+// What a key may do = its scopes ∩ the owning admin's permissions.
+model ApiToken {
+  id         Int       @id @default(autoincrement())
+  adminId    Int
+  name       String
+  prefix     String // first characters, to recognise a key in the list
+  tokenHash  String    @unique
+  scopes     String[]
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  admin Admin @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId])
+  @@map("api_tokens")
 }

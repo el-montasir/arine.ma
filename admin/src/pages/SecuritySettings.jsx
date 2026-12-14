@@ -20,10 +20,11 @@ import { Input } from '../components/ui/Input.jsx'
 import { Badge, StatusBadge } from '../components/ui/Badge.jsx'
 import { useLanguage } from '../context/LanguageContext.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
+import AiKeysCard from '../components/AiKeysCard.jsx'
 
 export default function SecuritySettings() {
   const { t, language } = useLanguage()
-  const { admin: currentUser, refreshUser } = useAuth()
+  const { admin: currentUser, refreshUser, can } = useAuth()
 
   // Profile update form
   const [username, setUsername] = useState('')
@@ -414,6 +415,8 @@ export default function SecuritySettings() {
           </div>
         </Card>
       </div>
+
+      {can('SECURITY_UPDATE') ? <AiKeysCard /> : null}
 
       {/* Revoke Other Sessions Confirmation Modal */}
       <Modal

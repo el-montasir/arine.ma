@@ -25,6 +25,7 @@ import paymentRoutes from './payments.routes.js'
 import purchaseReturnRoutes from './purchase-returns.routes.js'
 import sadaqaRoutes from './sadaqa.routes.js'
 import analyticsRoutes from './analytics.routes.js'
+import apiKeyRoutes from './api-keys.routes.js'
 
 const router = Router()
 
@@ -62,5 +63,6 @@ router.use('/payments', paymentRoutes)
 router.use('/purchase-returns', purchaseReturnRoutes)
 router.use('/sadaqa', sadaqaRoutes)
 router.use('/analytics', analyticsRoutes)
+router.use('/api-keys', apiKeyRoutes)
 
 export default router
