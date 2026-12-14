@@ -74,7 +74,7 @@ Arine is a complete e-commerce system for an Islamic bookstore in Morocco. It ha
 - **Live visitors:** map of visitors by city, cart and checkout funnel, traffic sources, devices and most-viewed books. Only the city is stored, never the IP address
 - **Team:** admin accounts with role-based permissions, activity log, browser push notifications for new orders
 - Arabic, French and English. Light and dark themes
-- **AI assistant (MCP):** connect Claude to the panel with a revocable key. It can read the store and edit books, bundles and stock. It cannot delete anything or touch orders, and every action is in the activity log
+- **AI assistant (MCP):** connect Claude to the panel with a revocable key and pick exactly what it may do, from read-only to any admin action except team and security. Every action is in the activity log
 
 ### API
 - Consistent JSON envelope: `{ success, data }` / `{ success: false, error: { code, message } }`

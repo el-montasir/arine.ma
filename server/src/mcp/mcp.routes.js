@@ -1,7 +1,9 @@
 // MCP endpoint (POST /mcp) so an AI assistant can work on the admin panel.
 //
 // Auth: "Authorization: Bearer arine_…" key created in the admin panel
-// (Security → AI keys). Every tool calls the existing /api/admin routes over
+// (Security → AI keys), with the permissions its owner picked. Named tools
+// appear only when the key may use them; list_admin_endpoints/admin_request
+// reach any other admin route the key is allowed. Every tool calls the existing /api/admin routes over
 // loopback with that same key, so validation, permissions, the key's route
 // allowlist, stock rules, cache clearing and the activity log all apply
 // exactly as they do for the panel itself.
@@ -10,7 +12,9 @@ import { z } from 'zod'
 import { rateLimit, ipKeyGenerator } from 'express-rate-limit'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
-import { bearerKey, verifyApiKey } from '../lib/api-token.js'
+import { bearerKey, verifyApiKey, keyAllows } from '../lib/api-token.js'
+import { endpointsFor } from '../lib/admin-catalog.js'
+import { PERMISSIONS as P } from '../constants/permissions.js'
 
 const router = Router()
 
@@ -103,20 +107,41 @@ const PACKAGE_FIELDS = {
   isPopular: z.boolean().optional(),
 }
 
-function buildServer(api) {
+// Which permission each named tool needs. A key only sees the tools it may use.
+const TOOL_PERMISSION = {
+  get_dashboard: P.DASHBOARD_VIEW,
+  search_books: P.PRODUCTS_VIEW,
+  get_book: P.PRODUCTS_VIEW,
+  list_categories: P.CATEGORIES_VIEW,
+  create_book: P.PRODUCTS_CREATE,
+  update_book: P.PRODUCTS_UPDATE,
+  list_packages: P.PACKAGES_VIEW,
+  create_package: P.PACKAGES_CREATE,
+  update_package: P.PACKAGES_UPDATE,
+  get_stock: P.STOCK_VIEW,
+  set_stock: P.STOCK_ADJUST,
+  list_orders: P.ORDERS_VIEW,
+  get_order: P.ORDERS_VIEW,
+  update_order_status: P.ORDERS_STATUS_UPDATE,
+  get_profit: P.FINANCE_VIEW,
+  get_visitors: P.DASHBOARD_VIEW,
+}
+
+function buildServer(api, allows) {
   const server = new McpServer(
-    { name: 'arine-admin', version: '1.0.0' },
+    { name: 'arine-admin', version: '1.1.0' },
     {
       instructions:
         'Admin tools for Arine, an Arabic bookstore in Morocco. Prices are whole dirhams (MAD). ' +
-        'You can read the store and edit books, bundles and stock. You cannot delete anything, change orders, ' +
-        'or manage admins. Before creating a book, search first to avoid duplicates. ' +
-        'Book photos are added by the owner in the admin panel.',
+        'This key only has the permissions its owner chose. Use the named tools first; for anything else ' +
+        'call list_admin_endpoints, then admin_request. Before creating a book, search first to avoid duplicates. ' +
+        'Ask the owner before deleting anything or changing an order. Book photos are added in the admin panel.',
     }
   )
   const read = { readOnlyHint: true, openWorldHint: false }
   const write = { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
-  const tool = (name, description, inputSchema, annotations, run) =>
+  const tool = (name, description, inputSchema, annotations, run) => {
+    if (TOOL_PERMISSION[name] && !allows(TOOL_PERMISSION[name])) return
     server.registerTool(name, { description, inputSchema, annotations }, async (args) => {
       try {
         const data = await run(args)
@@ -125,6 +150,7 @@ function buildServer(api) {
         return { isError: true, content: [{ type: 'text', text: err.message }] }
       }
     })
+  }
 
   tool('get_dashboard', 'Store overview: sales, orders by status, recent orders, low stock.', {}, read, () =>
     api('GET', '/dashboard')
@@ -279,6 +305,47 @@ function buildServer(api) {
     ({ range = 'today' }) => (range === 'live' ? api('GET', '/analytics/live') : api('GET', `/analytics/summary?range=${range}`))
   )
 
+  tool(
+    'update_order_status',
+    'Change an order status. CONFIRMED takes the books out of stock and registers the parcel with the courier (Digylog); ' +
+      'CANCELLED puts them back and withdraws a parcel not yet picked up. Confirm with the owner first.',
+    {
+      id: z.number().int().positive().describe('Order id (see list_orders)'),
+      status: z.enum(['PENDING', 'CONFIRMED', 'SHIPPING', 'DELIVERED', 'CANCELLED', 'RETURNED']),
+    },
+    { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+    async ({ id, status }) => order(await api('PATCH', `/orders/${id}/status`, { status }))
+  )
+
+  tool(
+    'list_admin_endpoints',
+    'Admin API endpoints this key may call. Without section: a short list (method, path, permission). ' +
+      'With section: those endpoints with their JSON body schema. Then call admin_request.',
+    { section: z.string().max(40).optional().describe('Path start, e.g. "categories", "banners", "suppliers"') },
+    read,
+    ({ section }) => {
+      const all = endpointsFor(allows)
+      if (!section) return all.map(({ body, ...e }) => e)
+      return all.filter((e) => e.path.startsWith('/' + section.replace(/^\//, '')))
+    }
+  )
+
+  tool(
+    'admin_request',
+    'Call one admin API endpoint listed by list_admin_endpoints. path is relative to /api/admin, e.g. "/categories" ' +
+      'or "/suppliers/3?page=2". Ask the owner before any DELETE or order change.',
+    {
+      method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
+      path: z
+        .string()
+        .max(300)
+        .regex(/^\/[\w\-/]*(\?[\w\-=&%.,:+]*)?$/, 'Path like /categories or /orders/12'),
+      body: z.record(z.any()).optional().describe('JSON body for POST/PUT/PATCH'),
+    },
+    { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+    ({ method, path, body }) => api(method, path, method === 'GET' || method === 'DELETE' ? undefined : body || {})
+  )
+
   return server
 }
 
@@ -295,9 +362,9 @@ function loopbackApi(req) {
     const res = await fetch(base + path, { method, headers, body: body ? JSON.stringify(body) : undefined })
     const json = await res.json().catch(() => null)
     if (!res.ok || json?.success === false) {
-      const e = json?.error
-      const details = e?.details ? ` ${JSON.stringify(e.details)}` : ''
-      throw new Error(`${e?.code || res.status}: ${e?.message || 'Request failed'}${details}`)
+      const e = json?.error || json || {}
+      const extra = e.details || json?.conflicts
+      throw new Error(`${e.code || res.status}: ${e.message || 'Request failed'}${extra ? ` ${JSON.stringify(extra)}` : ''}`)
     }
     return json?.data ?? json
   }
@@ -308,11 +375,13 @@ const deny = (res, status, message) =>
 
 router.post('/', limiter, async (req, res) => {
   const key = bearerKey(req)
-  if (!key || !(await verifyApiKey(key))) {
+  const found = key ? await verifyApiKey(key) : null
+  if (!found) {
     res.set('WWW-Authenticate', 'Bearer realm="arine-admin"')
     return deny(res, 401, 'Missing or invalid Arine AI key')
   }
-  const server = buildServer(loopbackApi(req))
+  const allows = (permission) => keyAllows(found.admin, found.token, permission)
+  const server = buildServer(loopbackApi(req), allows)
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
   res.on('close', () => {
     transport.close()

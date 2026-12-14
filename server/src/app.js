@@ -24,6 +24,7 @@ import { isR2Configured, getFromStorage } from './lib/storage.js'
 import { notFoundHandler, errorHandler } from './middleware/error.middleware.js'
 import { publicCache, invalidatePublicCacheOnWrite } from './middleware/public-cache.middleware.js'
 import mcpRoutes from './mcp/mcp.routes.js'
+import { registerAdminRouter } from './lib/admin-catalog.js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -204,6 +205,7 @@ app.use('/api/live', liveRoutes)
 // Admin API — the router itself forces authentication on everything but login.
 // Any successful admin write clears the public cache so edits show up at once.
 app.use('/api/admin', invalidatePublicCacheOnWrite, adminRoutes)
+registerAdminRouter(adminRoutes) // what an AI key may reach (see src/lib/admin-catalog.js)
 
 // MCP endpoint for AI assistants (key auth, see src/mcp/mcp.routes.js).
 app.use('/mcp', mcpRoutes)

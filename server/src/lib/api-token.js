@@ -1,52 +1,42 @@
 // API keys for AI assistants (MCP). A key acts as the admin who created it,
-// limited to AI_KEY_SCOPES: reading the panel, editing books/packages and
-// setting stock. Never deleting, never orders, never team or security.
+// limited to the permissions chosen for that key (its scopes). Team and
+// security permissions can never be given to a key: with them an assistant
+// could create itself an account or new keys.
 import crypto from 'node:crypto'
 import { prisma } from './prisma.js'
-import { PERMISSIONS as P } from '../constants/permissions.js'
+import { PERMISSIONS as P, ALL_PERMISSIONS, PERMISSION_GROUPS } from '../constants/permissions.js'
 
-export const AI_KEY_SCOPES = [
-  P.DASHBOARD_VIEW,
-  P.PRODUCTS_VIEW,
-  P.PRODUCTS_CREATE,
-  P.PRODUCTS_UPDATE,
-  P.PACKAGES_VIEW,
-  P.PACKAGES_CREATE,
-  P.PACKAGES_UPDATE,
-  P.CATEGORIES_VIEW,
-  P.ORDERS_VIEW,
-  P.CUSTOMERS_VIEW,
-  P.FINANCE_VIEW,
-  P.STOCK_VIEW,
-  P.STOCK_ADJUST,
-  P.SUPPLIERS_VIEW,
-  P.PURCHASES_VIEW,
-]
+const NEVER_GRANTED = new Set([
+  P.ADMIN_USERS_VIEW,
+  P.ADMIN_USERS_CREATE,
+  P.ADMIN_USERS_UPDATE,
+  P.ADMIN_USERS_DISABLE,
+  P.ADMIN_USERS_DELETE,
+  P.SECURITY_VIEW,
+  P.SECURITY_UPDATE,
+])
 
-// Deny by default: a key may only reach these admin routes (method + path,
-// relative to /api/admin). Each route still runs its own permission check.
-const KEY_ROUTES = [
-  ['GET', /^\/(dashboard|products|packages|categories|orders|customers|profit|stock|suppliers|purchases|analytics)(\/[\w-]+)*$/],
-  ['POST', /^\/(products|packages)$/],
-  ['PUT', /^\/(products|packages)\/\d+$/],
-  ['POST', /^\/stock\/products\/\d+\/adjust$/],
-]
+export const GRANTABLE_SCOPES = ALL_PERMISSIONS.filter((p) => !NEVER_GRANTED.has(p))
 
-export function keyRouteAllowed(method, path) {
-  return KEY_ROUTES.some(([m, re]) => m === method && re.test(path))
-}
+export const GRANTABLE_GROUPS = PERMISSION_GROUPS.map((g) => ({
+  key: g.key,
+  permissions: g.permissions.filter((p) => !NEVER_GRANTED.has(p)),
+})).filter((g) => g.permissions.length)
+
+// Keeps only known, grantable permissions (order and duplicates normalised).
+export const cleanScopes = (scopes) => GRANTABLE_SCOPES.filter((p) => scopes.includes(p))
 
 const KEY_PREFIX = 'arine_'
 const MAX_ACTIVE_KEYS = 10
 
 export const hashKey = (key) => crypto.createHash('sha256').update(key).digest('hex')
 
-export async function createApiKey(adminId, name) {
+export async function createApiKey(adminId, name, scopes) {
   const active = await prisma.apiToken.count({ where: { adminId, revokedAt: null } })
   if (active >= MAX_ACTIVE_KEYS) return null
   const key = KEY_PREFIX + crypto.randomBytes(32).toString('base64url')
   const row = await prisma.apiToken.create({
-    data: { adminId, name, prefix: key.slice(0, 12), tokenHash: hashKey(key), scopes: AI_KEY_SCOPES },
+    data: { adminId, name, prefix: key.slice(0, 12), tokenHash: hashKey(key), scopes: cleanScopes(scopes) },
     select: { id: true, name: true, prefix: true, scopes: true, createdAt: true },
   })
   return { ...row, key }
@@ -88,7 +78,7 @@ export async function verifyApiKey(key) {
 
 // A key may use a permission only if it is in the key's scopes AND the admin has it.
 export function keyAllows(admin, token, permission) {
-  if (!token.scopes.includes(permission)) return false
+  if (NEVER_GRANTED.has(permission) || !token.scopes.includes(permission)) return false
   if (admin.role === 'SUPER_ADMIN') return true
   return Array.isArray(admin.permissions) && admin.permissions.includes(permission)
 }

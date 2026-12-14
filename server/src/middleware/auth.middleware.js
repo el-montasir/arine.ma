@@ -1,7 +1,8 @@
 import { prisma } from '../lib/prisma.js'
 import { errorResponse } from '../utils/api-response.js'
 import { hasPermission } from '../constants/permissions.js'
-import { bearerKey, verifyApiKey, keyAllows, keyRouteAllowed } from '../lib/api-token.js'
+import { bearerKey, verifyApiKey, keyAllows } from '../lib/api-token.js'
+import { keyRouteAllowed } from '../lib/admin-catalog.js'
 
 // Server-side authorization gate for every /api/admin route.
 // The browser can never mark itself authenticated — the session id is a random
@@ -77,13 +78,14 @@ export function requireSession(req, res, next) {
   if (req.apiToken) return errorResponse(res, 403, 'PERMISSION_DENIED', 'هذا المفتاح لا يسمح بهذا الإجراء')
   next()
 }
+requireSession.sessionOnly = true
 
 /**
  * Middleware that checks if logged-in admin has at least one of the required permissions.
  * SUPER_ADMIN role automatically bypasses and has full access.
  */
 export function requirePermission(...permissions) {
-  return (req, res, next) => {
+  const check = (req, res, next) => {
     if (!req.admin) {
       return errorResponse(res, 401, 'UNAUTHORIZED', 'يرجى تسجيل الدخول')
     }
@@ -111,4 +113,7 @@ export function requirePermission(...permissions) {
 
     next()
   }
+  // Read by the route catalog (src/lib/admin-catalog.js) to know what each route needs.
+  check.permissions = permissions
+  return check
 }
