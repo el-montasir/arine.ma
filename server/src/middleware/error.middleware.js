@@ -15,9 +15,11 @@ export function errorHandler(err, req, res, _next) {
     if (err.code === 'P2002') {
       return errorResponse(res, 409, 'CONFLICT', 'تعارض في البيانات')
     }
+    console.error(`[server] database error ${err.code} on ${req.method} ${req.path}:`, err.message)
     return errorResponse(res, 400, 'DATABASE_ERROR', 'تعذر تنفيذ العملية')
   }
   if (err instanceof Prisma.PrismaClientUnknownRequestError) {
+    console.error(`[server] database error on ${req.method} ${req.path}:`, err.message)
     return errorResponse(res, 500, 'DATABASE_ERROR', 'تعذر الاتصال بقاعدة البيانات')
   }
   // Unexpected — log server-side only.
