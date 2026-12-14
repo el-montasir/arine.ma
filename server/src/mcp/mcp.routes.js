@@ -31,6 +31,7 @@ const limiter = rateLimit({
 const book = (p) => ({
   id: p.id,
   title: p.title,
+  publisher: p.publisher || null, // tells editions with the same title apart
   author: p.author || null,
   category: p.category?.name ?? p.category ?? null,
   categoryId: p.categoryId,
@@ -46,7 +47,6 @@ const book = (p) => ({
 const bookDetails = (p) => ({
   ...book(p),
   description: p.description ?? null,
-  publisher: p.publisher ?? null,
   pages: p.pages ?? null,
   year: p.year ?? null,
   hasImage: Boolean(p.image),
@@ -76,6 +76,46 @@ const order = (o) => ({
   source: o.source,
   createdAt: o.createdAt,
 })
+
+const SITE_URL = (process.env.STOREFRONT_PUBLIC_URL || 'https://www.arine.ma').replace(/\/+$/, '')
+const trackingUrl = (orderNumber) => `${SITE_URL}/track-order?num=${encodeURIComponent(orderNumber)}`
+
+// Full order as the owner wants it back after creating or updating it.
+const orderDetails = (o) => ({
+  ...order(o),
+  address: o.address || null,
+  note: o.note || null,
+  items: (o.items || []).map((i) => ({
+    title: i.productTitle,
+    onSite: Boolean(i.productId),
+    quantity: i.quantity,
+    unitPrice: i.unitPrice,
+    total: i.totalPrice,
+  })),
+  bundles: (o.packageItems || []).map((i) => ({ title: i.packageTitle, quantity: i.quantity, unitPrice: i.unitPrice, total: i.totalPrice })),
+  subtotal: o.subtotal,
+  shippingFee: o.shipping,
+  total: o.total,
+  profit: o.finance?.profit ?? null,
+  profitIncomplete: (o.finance?.costUnknownItems ?? 0) > 0,
+  trackingUrl: trackingUrl(o.orderNumber),
+  delivery: o.shipment ? { status: o.shipment.statusLabel || null, courierTracking: o.shipment.tracking || null } : null,
+})
+
+// Arabic-friendly matching: ignore diacritics, tatweel and hamza/ta marbuta forms.
+const norm = (s) =>
+  String(s || '')
+    .normalize('NFKC')
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/ؤ/g, 'و')
+    .replace(/ئ/g, 'ي')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+const matchesAll = (text, query) => norm(query).split(' ').every((w) => norm(text).includes(w))
 
 // ── Tools ─────────────────────────────────────────────────────────────────────
 
@@ -123,19 +163,41 @@ const TOOL_PERMISSION = {
   list_orders: P.ORDERS_VIEW,
   get_order: P.ORDERS_VIEW,
   update_order_status: P.ORDERS_STATUS_UPDATE,
+  create_order: P.ORDERS_CREATE,
   get_profit: P.FINANCE_VIEW,
   get_visitors: P.DASHBOARD_VIEW,
 }
 
+// Order id from { id } or { orderNumber }.
+async function orderIdOf(api, { id, orderNumber }) {
+  if (id) return id
+  if (!orderNumber) throw new Error('Give orderNumber or id')
+  const rows = await api('GET', `/orders?search=${encodeURIComponent(orderNumber.trim())}`)
+  const hit = rows.find((o) => o.orderNumber.toUpperCase() === orderNumber.trim().toUpperCase())
+  if (!hit) throw new Error(`Order ${orderNumber} not found`)
+  return hit.id
+}
+
 function buildServer(api, allows) {
   const server = new McpServer(
-    { name: 'arine-admin', version: '1.1.0' },
+    { name: 'arine-admin', version: '1.2.0' },
     {
-      instructions:
-        'Admin tools for Arine, an Arabic bookstore in Morocco. Prices are whole dirhams (MAD). ' +
-        'This key only has the permissions its owner chose. Use the named tools first; for anything else ' +
-        'call list_admin_endpoints, then admin_request. Before creating a book, search first to avoid duplicates. ' +
-        'Ask the owner before deleting anything or changing an order. Book photos are added in the admin panel.',
+      instructions: [
+        'Admin tools for Arine, an Arabic bookstore in Morocco. Prices are whole dirhams (MAD).',
+        'This key only has the permissions its owner chose. Use the named tools first; for anything else call ' +
+          'list_admin_endpoints, then admin_request.',
+        'Orders pasted by the owner (name, phone, city, address, books): do it without asking for confirmation.',
+        '1) Find each book with search_books (title + publisher when given; the owner names the edition by its ' +
+          'publisher when titles repeat). A price written next to a book is its unit price; otherwise use the site price.',
+        '2) A book not on the site goes in customItems. If the owner gave no price for it, ask for that price only; ' +
+          'if several site books match and no publisher was given, ask which edition. Ask nothing else.',
+        '3) Call create_order (status PENDING), show a short summary, then ask which status: keep pending, ' +
+          'confirmed, shipping or delivered.',
+        '4) Call update_order_status with the answer and give back the order: number, items, totals, profit, ' +
+          'customer tracking link and courier tracking number when there is one.',
+        'Never delete anything unless the owner explicitly asks. Before creating a book, search first to avoid ' +
+          'duplicates. Book photos are added in the admin panel.',
+      ].join(' '),
     }
   )
   const read = { readOnlyHint: true, openWorldHint: false }
@@ -158,20 +220,23 @@ function buildServer(api, allows) {
 
   tool(
     'search_books',
-    'Search the catalog by title/author, optionally by category or availability.',
+    'Find books by title (and author), with each book\'s publisher so editions with the same title can be told ' +
+      'apart. Pass the publisher separately when the owner names one (e.g. title "الداء والدواء", publisher "عطاءات العلم").',
     {
-      search: z.string().max(100).optional(),
+      search: z.string().max(100).optional().describe('Title or author words'),
+      publisher: z.string().max(100).optional().describe('Publisher / edition, e.g. "دار عطاءات العلم"'),
       categoryId: z.number().int().positive().optional(),
       availability: z.enum(['in-stock', 'out-of-stock', 'pre-order']).optional(),
       limit: z.number().int().min(1).max(200).optional().describe('Default 50'),
     },
     read,
-    async ({ search, categoryId, availability, limit = 50 }) => {
+    async ({ search, publisher, categoryId, availability, limit = 50 }) => {
       const q = new URLSearchParams()
-      if (search) q.set('search', search)
       if (categoryId) q.set('categoryId', String(categoryId))
       if (availability) q.set('availability', availability)
-      const rows = await api('GET', `/products?${q}`)
+      let rows = await api('GET', `/products?${q}`)
+      if (search) rows = rows.filter((p) => matchesAll(`${p.title} ${p.author || ''}`, search))
+      if (publisher) rows = rows.filter((p) => matchesAll(p.publisher || '', publisher.replace(/^\s*(دار|مكتبة|مؤسسة)\s+/, '')))
       return { total: rows.length, books: rows.slice(0, limit).map(book) }
     }
   )
@@ -266,19 +331,16 @@ function buildServer(api, allows) {
     }
   )
 
-  tool('get_order', 'One order with its items and delivery status. Read only.', { id: z.number().int().positive() }, read, async ({ id }) => {
-    const o = await api('GET', `/orders/${id}`)
-    return {
-      ...order(o),
-      address: o.address,
-      note: o.note,
-      subtotal: o.subtotal,
-      shipping: o.shipping,
-      items: (o.items || []).map((i) => ({ title: i.productTitle, quantity: i.quantity, unitPrice: i.unitPrice })),
-      bundles: (o.packageItems || []).map((i) => ({ title: i.packageTitle, quantity: i.quantity, unitPrice: i.unitPrice })),
-      delivery: o.shipment ? { status: o.shipment.statusLabel, tracking: o.shipment.tracking ?? null } : null,
-    }
-  })
+  tool(
+    'get_order',
+    'One order with its items, totals, profit, tracking link and delivery status. Read only.',
+    {
+      orderNumber: z.string().max(40).optional().describe('e.g. AR-20261214-1234'),
+      id: z.number().int().positive().optional(),
+    },
+    read,
+    async (ref) => orderDetails(await api('GET', `/orders/${await orderIdOf(api, ref)}`))
+  )
 
   tool(
     'get_profit',
@@ -306,15 +368,79 @@ function buildServer(api, allows) {
   )
 
   tool(
-    'update_order_status',
-    'Change an order status. CONFIRMED takes the books out of stock and registers the parcel with the courier (Digylog); ' +
-      'CANCELLED puts them back and withdraws a parcel not yet picked up. Confirm with the owner first.',
+    'create_order',
+    'Create an order exactly like the admin page "add a manual order" (same stock, profit and courier rules). ' +
+      'Use it straight away when the owner pastes an order; no need to ask for confirmation. Status stays PENDING ' +
+      'unless the owner said otherwise. Returns the order with totals, profit and the customer tracking link.',
     {
-      id: z.number().int().positive().describe('Order id (see list_orders)'),
+      fullName: z.string().min(2).max(100),
+      phone: z.string().min(8).max(20),
+      city: z.string().max(80).optional(),
+      address: z.string().max(300).optional(),
+      note: z.string().max(500).optional(),
+      source: z.enum(['WHATSAPP', 'INSTAGRAM', 'FACEBOOK', 'PHONE', 'STORE', 'OTHER']).optional().describe('Default WHATSAPP'),
+      status: z.enum(['PENDING', 'CONFIRMED', 'SHIPPING', 'DELIVERED']).optional().describe('Default PENDING'),
+      items: z
+        .array(
+          z.object({
+            bookId: z.number().int().positive().optional().describe('From search_books'),
+            packageId: z.number().int().positive().optional().describe('From list_packages'),
+            quantity: z.number().int().min(1).max(999),
+            price: z.number().int().min(0).optional().describe('Unit price in MAD; omit to use the site price'),
+          })
+        )
+        .max(50)
+        .optional(),
+      customItems: z
+        .array(
+          z.object({
+            title: z.string().min(2).max(200),
+            quantity: z.number().int().min(1).max(999),
+            price: z.number().int().min(0).describe('Unit selling price in MAD; ask the owner if not given'),
+            costPrice: z.number().int().min(0).optional().describe('Unit purchase cost in MAD, for profit'),
+          })
+        )
+        .max(20)
+        .optional()
+        .describe('Books that are not on the site'),
+      shippingFee: z.number().int().min(0).max(10000).optional().describe('Omit to compute like the site; 0 = no delivery'),
+    },
+    write,
+    async ({ items = [], customItems = [], shippingFee, source = 'WHATSAPP', status = 'PENDING', city = '', address = '', ...rest }) => {
+      for (const i of items) {
+        if (Boolean(i.bookId) === Boolean(i.packageId)) throw new Error('Each item needs exactly one of bookId or packageId')
+      }
+      const created = await api('POST', '/orders', {
+        ...rest,
+        city,
+        address,
+        source,
+        status,
+        ...(shippingFee !== undefined ? { shipping: shippingFee } : {}),
+        items: items.filter((i) => i.bookId).map((i) => ({ productId: i.bookId, quantity: i.quantity, unitPrice: i.price ?? null })),
+        packages: items.filter((i) => i.packageId).map((i) => ({ packageId: i.packageId, quantity: i.quantity, unitPrice: i.price ?? null })),
+        customItems: customItems.map((c) => ({ title: c.title, quantity: c.quantity, unitPrice: c.price, unitCostPrice: c.costPrice ?? null })),
+      })
+      return orderDetails(created)
+    }
+  )
+
+  tool(
+    'update_order_status',
+    'Change an order status, with the same effects as the admin panel: CONFIRMED takes the books out of stock and ' +
+      'registers the parcel with the courier (Digylog); CANCELLED puts them back and withdraws a parcel not yet ' +
+      'picked up. Returns the full order with the tracking link.',
+    {
+      orderNumber: z.string().max(40).optional().describe('e.g. AR-20261214-1234'),
+      id: z.number().int().positive().optional(),
       status: z.enum(['PENDING', 'CONFIRMED', 'SHIPPING', 'DELIVERED', 'CANCELLED', 'RETURNED']),
     },
-    { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
-    async ({ id, status }) => order(await api('PATCH', `/orders/${id}/status`, { status }))
+    { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    async ({ status, ...ref }) => {
+      const id = await orderIdOf(api, ref)
+      await api('PATCH', `/orders/${id}/status`, { status })
+      return orderDetails(await api('GET', `/orders/${id}`))
+    }
   )
 
   tool(

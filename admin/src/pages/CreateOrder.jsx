@@ -45,7 +45,15 @@ export default function CreateOrder() {
 
   const catalog = useMemo(
     () => [
-      ...(products || []).map((p) => ({ kind: 'BOOK', id: p.id, title: p.title, sub: p.author, price: p.price, cost: p.costPrice ?? null })),
+      ...(products || []).map((p) => ({
+        kind: 'BOOK',
+        id: p.id,
+        title: p.title,
+        publisher: p.publisher || null, // tells editions with the same title apart
+        sub: p.author,
+        price: p.price,
+        cost: p.costPrice ?? null,
+      })),
       ...(packages || []).map((p) => ({ kind: 'PACKAGE', id: p.id, title: p.title, sub: t('coPackage'), price: p.price, cost: p.costPrice ?? null })),
     ],
     [products, packages, t]
@@ -55,7 +63,7 @@ export default function CreateOrder() {
     const q = search.trim().toLowerCase()
     return catalog
       .filter((c) => !lines.some((l) => l.kind === c.kind && l.id === c.id))
-      .filter((c) => !q || `${c.title} ${c.sub || ''}`.toLowerCase().includes(q))
+      .filter((c) => !q || `${c.title} ${c.publisher || ''} ${c.sub || ''}`.toLowerCase().includes(q))
   }, [catalog, search, lines])
 
   useEffect(() => {
@@ -209,6 +217,11 @@ export default function CreateOrder() {
                         <span className="flex min-w-0 items-center gap-2">
                           {c.kind === 'PACKAGE' ? <PackageIcon className="h-3.5 w-3.5 shrink-0 text-[var(--purple)]" /> : <BookOpen className="h-3.5 w-3.5 shrink-0 text-[var(--ink-soft)]" />}
                           <span className="truncate font-semibold text-[var(--ink)]">{c.title}</span>
+                          {c.publisher ? (
+                            <span className="shrink-0 rounded-full bg-[var(--purple-bg)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--purple)]">
+                              {c.publisher}
+                            </span>
+                          ) : null}
                           <span className="truncate text-[var(--ink-soft)]">{c.sub}</span>
                         </span>
                         <span className="flex shrink-0 items-center gap-2 tabular-nums">
@@ -254,6 +267,9 @@ export default function CreateOrder() {
                           ) : (
                             <>
                               {l.title}
+                              {lines[i].publisher ? (
+                                <span className="block text-[10.5px] font-normal text-[var(--ink-soft)]">{lines[i].publisher}</span>
+                              ) : null}
                               {/* lines[i].price is the catalog price; l.price is the typed one */}
                               {l.price != null && l.price !== lines[i].price ? (
                                 <span className="block text-[10.5px] font-normal text-[var(--orange)]">{t('coPriceChanged')}</span>

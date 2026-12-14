@@ -73,6 +73,15 @@ const adminFetch = (key, method, path, body) =>
   })
 
 async function cleanup() {
+  const testOrders = await prisma.order.findMany({ where: { fullName: 'Youssef Test' }, select: { id: true } })
+  const ids = testOrders.map((x) => x.id)
+  if (ids.length) {
+    await prisma.stockMovement.deleteMany({ where: { orderId: { in: ids } } }).catch(() => {})
+    await prisma.orderProfit.deleteMany({ where: { orderId: { in: ids } } }).catch(() => {})
+    await prisma.shipment.deleteMany({ where: { orderId: { in: ids } } }).catch(() => {})
+    await prisma.orderItem.deleteMany({ where: { orderId: { in: ids } } })
+    await prisma.order.deleteMany({ where: { id: { in: ids } } })
+  }
   await prisma.activityLog.deleteMany({ where: { actor: { email: { in: [OWNER, LIMITED] } } } })
   await prisma.stockMovement.deleteMany({ where: { product: { title: { startsWith: 'MCP Test' } } } })
   await prisma.packageItem.deleteMany({ where: { package: { title: { startsWith: 'MCP Test' } } } })
@@ -194,15 +203,56 @@ try {
   const log = await prisma.activityLog.findFirst({ where: { actorId: owner.id, action: 'PRODUCT_CREATED' } })
   assertEqual(log?.actorName, 'Owner (AI: Claude Desktop)', 'Activity log names the AI key')
 
-  // ── Owner widens the key: takes effect at once, same key ──
+  // ── Pasted order: same title, two editions; one book not on the site ──
+  await prisma.product.update({ where: { id: bookId }, data: { publisher: 'دار عطاءات العلم' } })
+  const twin = await prisma.product.create({
+    data: { title: 'MCP Test Book', author: 'Author', categoryId: cat.id, price: 70, publisher: 'دار البحث العلمي', costPrice: 40 },
+  })
+  const byEdition = await call(key, 'search_books', { search: 'mcp test book', publisher: 'عطاءات العلم' })
+  assertEqual(byEdition.data.books.length === 1 && byEdition.data.books[0].id === bookId, true, 'search_books picks the edition by publisher')
+  assertEqual(byEdition.data.books[0].publisher, 'دار عطاءات العلم', 'search_books shows the publisher')
+  const noOrderTools = (await rpc(key, 'tools/list')).json?.result?.tools || []
+  assertEqual(noOrderTools.some((t) => t.name === 'create_order'), false, 'No create_order without the permission')
+
   const widen = await fetch(`${base}/api/admin/api-keys/${stored.id}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', Cookie: cookie },
-    body: JSON.stringify({ scopes: [...BASIC, 'PRODUCTS_DELETE', 'ORDERS_STATUS_UPDATE', 'CATEGORIES_CREATE'] }),
+    body: JSON.stringify({ scopes: [...BASIC, 'PRODUCTS_DELETE', 'ORDERS_STATUS_UPDATE', 'ORDERS_CREATE', 'CATEGORIES_CREATE'] }),
   })
   assertEqual(widen.status, 200, 'Key permissions updated')
   const tools2 = (await rpc(key, 'tools/list')).json?.result?.tools || []
   assertEqual(tools2.some((t) => t.name === 'update_order_status'), true, 'Order tool appears after granting it')
+  const stockBefore = (await prisma.product.findUnique({ where: { id: bookId } })).currentStock
+  const made2 = await call(key, 'create_order', {
+    fullName: 'Youssef Test',
+    phone: '0612345678',
+    city: 'Fes',
+    address: 'Rue 1',
+    items: [{ bookId, quantity: 2 }, { bookId: twin.id, quantity: 1, price: 65 }],
+    customItems: [{ title: 'كتاب من خارج الموقع', quantity: 1, price: 60, costPrice: 35 }],
+    shippingFee: 20,
+  })
+  assertEqual(made2.isError, false, 'create_order ok')
+  const o = made2.data
+  assertEqual(o.status, 'PENDING', 'Order created as PENDING')
+  assertEqual(o.source, 'WHATSAPP', 'Source defaults to WhatsApp')
+  assertEqual(o.subtotal, 85 * 2 + 65 + 60, 'Site price by default, typed price when given')
+  assertEqual(o.total, 85 * 2 + 65 + 60 + 20, 'Total includes the shipping fee')
+  assertEqual(o.items.find((i) => !i.onSite)?.title, 'كتاب من خارج الموقع', 'Off-site book kept by name')
+  assertEqual(o.trackingUrl.endsWith(`/track-order?num=${o.orderNumber}`), true, 'Tracking link returned')
+  assertEqual(typeof o.profit, 'number', 'Profit returned')
+  assertEqual((await prisma.product.findUnique({ where: { id: bookId } })).currentStock, stockBefore, 'PENDING does not touch stock')
+  const conf = await call(key, 'update_order_status', { orderNumber: o.orderNumber, status: 'CONFIRMED' })
+  assertEqual(conf.isError ? conf.text : conf.data.status, 'CONFIRMED', 'Status changed by order number')
+  assertEqual(conf.data?.trackingUrl, o.trackingUrl, 'Full order returned after the change')
+  assertEqual((await prisma.product.findUnique({ where: { id: bookId } })).currentStock, stockBefore - 2, 'CONFIRMED takes the books out of stock')
+  const created3 = await prisma.order.findUnique({ where: { orderNumber: o.orderNumber } })
+  assertEqual(created3.createdByAdminId, owner.id, 'Order is attributed to the key owner')
+  const log2 = await prisma.activityLog.findFirst({ where: { action: 'ORDER_CREATED_MANUAL', resourceId: String(created3.id) } })
+  assertEqual(log2?.actorName, 'Owner (AI: Claude Desktop)', 'Order creation logged as the AI key')
+  const badItem = await call(key, 'create_order', { fullName: 'X Y', phone: '0612345678', items: [{ quantity: 1 }] })
+  assertEqual(badItem.isError, true, 'create_order rejects an item without book or bundle')
+
   const newCat = await call(key, 'admin_request', { method: 'POST', path: '/categories', body: { name: 'MCP Test Cat 2', slug: 'mcp-test-cat-2' } })
   assertEqual(newCat.isError, false, 'admin_request can create a category once allowed')
   const throwaway = await call(key, 'create_book', { title: 'MCP Test Throwaway', categoryId: cat.id, price: 5 })
