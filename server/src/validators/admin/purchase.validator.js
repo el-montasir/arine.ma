@@ -51,9 +51,7 @@ export const updatePurchaseSchema = z.object({
 })
 
 export const updatePurchaseStatusSchema = z.object({
-  status: z.enum(['DRAFT', 'ORDERED', 'CANCELLED'], {
-    errorMap: () => ({ message: 'الحالة المحددة غير صحيحة' }),
-  }),
+  status: z.enum(['DRAFT', 'ORDERED', 'CANCELLED'], { message: 'الحالة المحددة غير صحيحة' }),
 })
 
 const receiveItemSchema = z.object({

@@ -57,8 +57,10 @@ const supplierFields = {
 
 export const createSupplierSchema = z.object(supplierFields)
 
+// No default on isActive here: Zod 4 applies defaults inside .partial(),
+// which would re-activate a supplier on every partial update.
 export const updateSupplierSchema = z
-  .object(supplierFields)
+  .object({ ...supplierFields, isActive: z.boolean() })
   .partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'لا توجد بيانات للتعديل' })
 

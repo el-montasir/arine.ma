@@ -78,7 +78,9 @@ const productFields = {
 
 export const createProductSchema = z.object(productFields)
 
+// No default on availability here: Zod 4 applies defaults inside .partial(),
+// which would reset availability on every partial update.
 export const updateProductSchema = z
-  .object(productFields)
+  .object({ ...productFields, availability: z.enum(AVAILABILITY) })
   .partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'لا توجد بيانات للتعديل' })
