@@ -289,9 +289,11 @@ export default function TrackOrder() {
                   {t('paymentMethod')}
                 </div>
                 <div className="text-[0.95rem] font-bold text-white mt-0.5">
-                  {order.paymentMethod === 'CASH_ON_DELIVERY' ? t('cashOnDelivery') : order.paymentMethod}
+                  {order.paymentMethod === 'PREPAID' ? t('paidInAdvance') : t('cashOnDelivery')}
                 </div>
-                <div className="text-[0.76rem] text-[#B7A6C2] mt-0.5">{t('cashOnDeliveryDesc')}</div>
+                <div className="text-[0.76rem] text-[#B7A6C2] mt-0.5">
+                  {order.paymentMethod === 'PREPAID' ? t('paidInAdvanceDesc') : t('cashOnDeliveryDesc')}
+                </div>
               </div>
               <div className={`${glass} rounded-[20px] px-4 py-3.5`}>
                 <div className="flex items-center gap-1.5 text-[0.74rem] text-[#B7A6C2]">

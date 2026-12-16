@@ -130,7 +130,16 @@ export default function Orders() {
     },
     { key: 'city', label: t('customerCity'), render: (r) => <span className="text-xs text-[var(--ink)]">{r.city}</span> },
     { key: 'total', label: t('orderTotal'), render: (r) => <span className="tabular-nums font-bold text-[var(--ink)]">{formatMoney(r.total, language)}</span> },
-    { key: 'payment', label: t('paymentMethodLabel'), render: (r) => <span className="text-xs text-[var(--ink-soft)]">{getPaymentLabel(r.paymentMethod, t)}</span> },
+    {
+      key: 'payment',
+      label: t('paymentMethodLabel'),
+      render: (r) =>
+        r.paymentMethod === 'PREPAID' ? (
+          <span className="rounded-full bg-[var(--green-bg)] px-2 py-0.5 text-[11px] font-bold text-[var(--green)]">{getPaymentLabel(r.paymentMethod, t)}</span>
+        ) : (
+          <span className="text-xs text-[var(--ink-soft)]">{getPaymentLabel(r.paymentMethod, t)}</span>
+        ),
+    },
     {
       key: 'status',
       label: t('orderStatus'),
@@ -263,7 +272,12 @@ export default function Orders() {
                   <p className="truncate text-sm font-bold text-[var(--ink)]">{r.fullName}</p>
                   <p dir="ltr" className="text-start text-xs text-[var(--ink-soft)]">{r.phone}</p>
                 </div>
-                <span className="shrink-0 text-base font-extrabold tabular-nums text-[var(--purple)]">{formatMoney(r.total, language)}</span>
+                <span className="flex shrink-0 flex-col items-end">
+                  <span className="text-base font-extrabold tabular-nums text-[var(--purple)]">{formatMoney(r.total, language)}</span>
+                  {r.paymentMethod === 'PREPAID' ? (
+                    <span className="rounded-full bg-[var(--green-bg)] px-2 py-0.5 text-[10px] font-bold text-[var(--green)]">{getPaymentLabel(r.paymentMethod, t)}</span>
+                  ) : null}
+                </span>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--ink-soft)]">
                 <span dir="ltr" className="font-mono font-bold text-[var(--purple)]">{r.orderNumber}</span>

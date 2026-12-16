@@ -128,7 +128,7 @@ export async function createParcel({ num, name, phone, address, cityId, price, n
         phone,
         address,
         city: cityId,
-        price, // cash the courier collects: the full order total
+        price, // cash the courier collects: the order total, or 0 when already paid
         openproduct: 1, // the customer may open the parcel before paying
         port: 2, // shipping paid by the seller, out of the collected cash
         note: note || '',

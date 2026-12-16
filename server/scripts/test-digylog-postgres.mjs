@@ -197,6 +197,16 @@ try {
   assertEqual(mock.created.length, before + 1, 'Confirmed WhatsApp order is sent')
   assertEqual((await prisma.shipment.findUnique({ where: { orderId: wa.id } }))?.costCents, 3500, 'Casablanca fee 35 saved')
 
+  // ── Already paid: the driver collects nothing, the order keeps its total ──
+  assertEqual(mock.created.at(-1).orders[0].price, wa.total, 'Cash on delivery → DIGYLOG collects the total')
+  const paidOrder = await createManualOrder(manual({ source: 'WHATSAPP', status: 'CONFIRMED', paymentMethod: 'PREPAID' }), null)
+  assertEqual(mock.created.at(-1).orders[0].num, paidOrder.orderNumber, 'Prepaid order sent to DIGYLOG')
+  assertEqual(mock.created.at(-1).orders[0].price, 0, 'Prepaid → DIGYLOG collects 0')
+  assertEqual(paidOrder.paymentMethod, 'PREPAID', 'Order marked as paid')
+  assertEqual(paidOrder.total, wa.total, 'Prepaid order keeps its real total')
+  assertEqual(paidOrder.finance.revenue, wa.finance.revenue, 'Profit computed on the real price')
+  assertEqual(manual({ source: 'PHONE', status: 'PENDING' }).paymentMethod, 'CASH_ON_DELIVERY', 'Cash on delivery by default')
+
   // ── Cancelled by the admin after confirmation ──
   const oc = await createManualOrder(manual({ source: 'PHONE', status: 'CONFIRMED' }), null)
   const tc = (await prisma.shipment.findUnique({ where: { orderId: oc.id } })).tracking

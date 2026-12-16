@@ -346,6 +346,16 @@ export default function OrderDetails() {
                 <span>{t('total')}</span>
                 <span className="tabular-nums text-[var(--purple)]">{formatMoney(order.total, language)}</span>
               </div>
+              <div className="flex items-center justify-between py-1 text-xs font-medium text-[var(--ink-soft)]">
+                <span>{t('codToCollect')}</span>
+                {order.paymentMethod === 'PREPAID' ? (
+                  <span className="rounded-full bg-[var(--green-bg)] px-2 py-0.5 font-bold text-[var(--green)]">
+                    {getPaymentLabel(order.paymentMethod, t)} · {formatMoney(0, language)}
+                  </span>
+                ) : (
+                  <span className="tabular-nums font-semibold text-[var(--ink)]">{formatMoney(order.total, language)}</span>
+                )}
+              </div>
               {fin.revenue != null && (
                 <div className="pt-3 space-y-1 text-xs">
                   <div className="flex justify-between text-[var(--ink-soft)]">

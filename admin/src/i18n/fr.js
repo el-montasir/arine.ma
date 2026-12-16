@@ -1841,4 +1841,11 @@ export default {
   perm_CUSTOMERS_UPDATE: "Modifier les clients",
   perm_CUSTOMERS_ARCHIVE: "Archiver les clients",
   perm_CUSTOMERS_DELETE: "Supprimer les clients",
+  // Prepaid typed orders
+  paymentPrepaid: "Payé ✓",
+  coPayment: "Paiement",
+  coPrepaidOption: "Déjà payé",
+  coPrepaidHint: "Le livreur n’encaisse rien (Digylog : 0 DH). Bénéfice et sadaqa calculés sur le vrai prix.",
+  coCodHint: "Le livreur encaisse le total auprès du client.",
+  codToCollect: "Montant à encaisser par le livreur",
 }

@@ -35,6 +35,9 @@ export const createManualOrderSchema = z
     note: z.string().trim().max(500, 'الملاحظة طويلة جداً').optional(),
     source: z.enum(ORDER_SOURCES, { message: 'مصدر الطلب غير صحيح' }),
     status: z.enum(MANUAL_ORDER_STATUSES, { message: 'الحالة غير صحيحة' }),
+    // PREPAID = the customer already paid: the courier collects 0 while the
+    // order keeps its real total (profit, sadaqa).
+    paymentMethod: z.enum(['CASH_ON_DELIVERY', 'PREPAID'], { message: 'طريقة الدفع غير صحيحة' }).optional().default('CASH_ON_DELIVERY'),
     // Omitted = computed like the storefront.
     shipping: z.number().int('التوصيل بالدرهم فقط').min(0, 'التوصيل لا يمكن أن يكون سالباً').max(10_000, 'التوصيل كبير جداً').nullable().optional(),
     items: z.array(line('productId', 'معرف الكتاب غير صحيح')).max(50, 'عدد كبير جداً من العناصر').default([]),

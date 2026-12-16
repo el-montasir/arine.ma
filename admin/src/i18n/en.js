@@ -1842,4 +1842,11 @@ export default {
   perm_CUSTOMERS_UPDATE: "Edit customers",
   perm_CUSTOMERS_ARCHIVE: "Archive customers",
   perm_CUSTOMERS_DELETE: "Delete customers",
+  // Prepaid typed orders
+  paymentPrepaid: "Paid ✓",
+  coPayment: "Payment",
+  coPrepaidOption: "Already paid",
+  coPrepaidHint: "The driver collects nothing (Digylog: 0 MAD). Profit and sadaqa use the real price.",
+  coCodHint: "The driver collects the total from the customer.",
+  codToCollect: "Amount the driver collects",
 }

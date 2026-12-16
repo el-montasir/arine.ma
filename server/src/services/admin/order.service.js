@@ -307,6 +307,7 @@ export async function createManualOrder(input, admin) {
             customerId: customer.id,
             status: 'PENDING',
             source: input.source,
+            paymentMethod: input.paymentMethod ?? 'CASH_ON_DELIVERY',
             createdByAdminId: admin?.id ?? null,
             subtotal,
             shipping,

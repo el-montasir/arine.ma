@@ -34,6 +34,7 @@ export default function CreateOrder() {
   const [customer, setCustomer] = useState({ fullName: '', phone: '', city: '', address: '', note: '' })
   const [source, setSource] = useState('WHATSAPP')
   const [status, setStatus] = useState('PENDING')
+  const [paymentMethod, setPaymentMethod] = useState('CASH_ON_DELIVERY')
   const [shipping, setShipping] = useState('')
   const [lines, setLines] = useState([])
   const [search, setSearch] = useState('')
@@ -120,6 +121,7 @@ export default function CreateOrder() {
         note: customer.note.trim() || undefined,
         source,
         status,
+        paymentMethod,
         shipping: shippingValue,
         items: parsed.filter((l) => l.kind === 'BOOK').map((l) => ({ productId: l.id, quantity: l.qty, unitPrice: l.price })),
         packages: parsed.filter((l) => l.kind === 'PACKAGE').map((l) => ({ packageId: l.id, quantity: l.qty, unitPrice: l.price })),
@@ -172,6 +174,15 @@ export default function CreateOrder() {
               {STATUSES.map((s) => (
                 <option key={s} value={s}>{getOrderStatus(s, t).label}</option>
               ))}
+            </Select>
+            <Select
+              label={t('coPayment')}
+              value={paymentMethod}
+              onChange={(e) => setPaymentMethod(e.target.value)}
+              hint={paymentMethod === 'PREPAID' ? t('coPrepaidHint') : t('coCodHint')}
+            >
+              <option value="CASH_ON_DELIVERY">{t('cashOnDelivery')}</option>
+              <option value="PREPAID">{t('coPrepaidOption')}</option>
             </Select>
           </Card>
         </div>
@@ -313,6 +324,12 @@ export default function CreateOrder() {
                 <div className="flex justify-between"><span className="text-[var(--ink-soft)]">{t('subtotalLabel')}</span><span className="tabular-nums font-semibold">{money(subtotal)}</span></div>
                 <div className="flex justify-between"><span className="text-[var(--ink-soft)]">{t('shippingFeeLabel')}</span><span className="tabular-nums font-semibold">{shippingValue == null ? t('coShippingAuto') : money(shippingValue)}</span></div>
                 <div className="flex justify-between border-t border-[var(--line)] pt-1.5 text-sm font-extrabold"><span>{t('total')}</span><span className="tabular-nums text-[var(--purple)]">{shippingValue == null ? `${money(subtotal)} + ${t('shippingFeeLabel')}` : money(subtotal + shippingValue)}</span></div>
+                {paymentMethod === 'PREPAID' ? (
+                  <div className="flex justify-between text-xs font-semibold text-[var(--green)]">
+                    <span>{t('codToCollect')}</span>
+                    <span className="tabular-nums">{money(0)}</span>
+                  </div>
+                ) : null}
                 <div className="flex justify-between"><span className="text-[var(--ink-soft)]">{t('coGoodsProfit')}</span><span className={`tabular-nums font-semibold ${goodsProfit == null ? 'text-[var(--ink-soft)]' : goodsProfit < 0 ? 'text-[var(--red)]' : 'text-[var(--green)]'}`}>{goodsProfit == null ? t('coCostUnknown') : money(goodsProfit)}</span></div>
               </div>
             </div>

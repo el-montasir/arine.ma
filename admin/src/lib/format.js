@@ -129,6 +129,7 @@ export function getAvailability(status, t, lang = 'ar') {
 export function getPaymentLabel(method, t, lang = 'ar') {
   const map = {
     CASH_ON_DELIVERY: t ? t('cashOnDelivery') : (lang === 'en' ? 'Cash on Delivery' : (lang === 'fr' ? 'Paiement à la livraison' : 'الدفع عند الاستلام')),
+    PREPAID: t ? t('paymentPrepaid') : (lang === 'en' ? 'Paid ✓' : (lang === 'fr' ? 'Payé ✓' : 'خالص ✓')),
   }
   return map[method] || method
 }
@@ -144,6 +145,7 @@ export const ORDER_STATUS = {
 
 export const PAYMENT_LABEL = {
   CASH_ON_DELIVERY: 'Cash on Delivery',
+  PREPAID: 'Paid',
 }
 
 export const AVAILABILITY = {

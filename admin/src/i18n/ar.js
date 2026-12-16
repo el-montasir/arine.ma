@@ -1841,4 +1841,11 @@ export default {
   perm_CUSTOMERS_UPDATE: "تعديل بيانات العملاء",
   perm_CUSTOMERS_ARCHIVE: "أرشفة العملاء",
   perm_CUSTOMERS_DELETE: "حذف العملاء",
+  // Prepaid typed orders
+  paymentPrepaid: "خالص ✓",
+  coPayment: "الدفع",
+  coPrepaidOption: "خالص من قبل",
+  coPrepaidHint: "الليفرور ما غادي يجمع والو (Digylog: 0 درهم). الربح والصدقة كيتحسبو بالثمن الحقيقي.",
+  coCodHint: "الليفرور كيجمع الإجمالي من الزبون.",
+  codToCollect: "المبلغ اللي يجمعو الليفرور",
 }

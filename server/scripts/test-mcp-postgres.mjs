@@ -250,6 +250,10 @@ try {
   assertEqual(created3.createdByAdminId, owner.id, 'Order is attributed to the key owner')
   const log2 = await prisma.activityLog.findFirst({ where: { action: 'ORDER_CREATED_MANUAL', resourceId: String(created3.id) } })
   assertEqual(log2?.actorName, 'Owner (AI: Claude Desktop)', 'Order creation logged as the AI key')
+  const paidAi = await call(key, 'create_order', { fullName: 'Youssef Test', phone: '0612345678', city: 'Fes', items: [{ bookId, quantity: 1 }], shippingFee: 20, paid: true })
+  assertEqual(paidAi.data?.paid === true && paidAi.data?.driverCollects === 0, true, 'Claude can mark an order as already paid')
+  assertEqual(paidAi.data?.total, 85 + 20, 'Paid order keeps its real total')
+  assertEqual(o.paid === false && o.driverCollects === o.total, true, 'Cash on delivery by default')
   const badItem = await call(key, 'create_order', { fullName: 'X Y', phone: '0612345678', items: [{ quantity: 1 }] })
   assertEqual(badItem.isError, true, 'create_order rejects an item without book or bundle')
 

@@ -96,6 +96,8 @@ const orderDetails = (o) => ({
   subtotal: o.subtotal,
   shippingFee: o.shipping,
   total: o.total,
+  paid: o.paymentMethod === 'PREPAID',
+  driverCollects: o.paymentMethod === 'PREPAID' ? 0 : o.total,
   profit: o.finance?.profit ?? null,
   profitIncomplete: (o.finance?.costUnknownItems ?? 0) > 0,
   trackingUrl: trackingUrl(o.orderNumber),
@@ -189,6 +191,7 @@ function buildServer(api, allows) {
         'Orders pasted by the owner (name, phone, city, address, books): do it without asking for confirmation.',
         '1) Find each book with search_books (title + publisher when given; the owner names the edition by its ' +
           'publisher when titles repeat). A price written next to a book is its unit price; otherwise use the site price.',
+        'If the owner says the customer already paid ("خالص", "مخلص"), set paid: true; otherwise leave it out.',
         '2) A book not on the site goes in customItems. If the owner gave no price for it, ask for that price only; ' +
           'if several site books match and no publisher was given, ask which edition. Ask nothing else.',
         '3) Call create_order (status PENDING), show a short summary, then ask which status: keep pending, ' +
@@ -404,9 +407,13 @@ function buildServer(api, allows) {
         .optional()
         .describe('Books that are not on the site'),
       shippingFee: z.number().int().min(0).max(10000).optional().describe('Omit to compute like the site; 0 = no delivery'),
+      paid: z
+        .boolean()
+        .optional()
+        .describe('true when the owner says the customer already paid ("خالص", "مخلص"): the courier collects 0 while the order keeps its real prices. Default false (cash on delivery).'),
     },
     write,
-    async ({ items = [], customItems = [], shippingFee, source = 'WHATSAPP', status = 'PENDING', city = '', address = '', ...rest }) => {
+    async ({ items = [], customItems = [], shippingFee, paid = false, source = 'WHATSAPP', status = 'PENDING', city = '', address = '', ...rest }) => {
       for (const i of items) {
         if (Boolean(i.bookId) === Boolean(i.packageId)) throw new Error('Each item needs exactly one of bookId or packageId')
       }
@@ -416,6 +423,7 @@ function buildServer(api, allows) {
         address,
         source,
         status,
+        paymentMethod: paid ? 'PREPAID' : 'CASH_ON_DELIVERY',
         ...(shippingFee !== undefined ? { shipping: shippingFee } : {}),
         items: items.filter((i) => i.bookId).map((i) => ({ productId: i.bookId, quantity: i.quantity, unitPrice: i.price ?? null })),
         packages: items.filter((i) => i.packageId).map((i) => ({ packageId: i.packageId, quantity: i.quantity, unitPrice: i.price ?? null })),

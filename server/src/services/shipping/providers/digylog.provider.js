@@ -51,7 +51,8 @@ export class DigylogShippingProvider extends BaseShippingProvider {
         phone: order.phone,
         address: order.address || order.city,
         cityId: city.id,
-        price: order.total,
+        // Amount the driver collects: nothing when the customer already paid.
+        price: order.paymentMethod === 'PREPAID' ? 0 : order.total,
         note: order.note || '',
         refs,
       })

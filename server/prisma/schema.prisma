@@ -33,6 +33,7 @@ enum NotificationType {
 
 enum PaymentMethod {
   CASH_ON_DELIVERY
+  PREPAID // paid before delivery: the courier collects nothing
 }
 
 // Where an order came from. WEBSITE = storefront checkout; the others are
