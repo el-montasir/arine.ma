@@ -9,7 +9,7 @@ import { pickPrimaryImageUrl, widthsForImageUrl } from '../../lib/image-metadata
 import { ORDER_STATUSES } from '../../validators/admin/order.validator.js'
 import { shippingService } from '../shipping/index.js'
 import { applyStockAndUpdateOrderStatus, StockConflictError } from '../stock/stock.service.js'
-import { sendOrderStatusPush } from './push.service.js'
+import { sendOrderStatusPush, sendOrderPushNotificationToAdmins } from './push.service.js'
 import { ORDER_STATUS_EN } from '../shipping/digylog-statuses.js'
 
 const INCLUDE_ITEMS = {
@@ -129,6 +129,30 @@ async function notifyStatus(orderId, statusText) {
   if (order) await sendOrderStatusPush({ order, statusText, tracking: order.shipment?.tracking || null })
 }
 
+// A typed order is announced exactly like a storefront one: bell notification
+// for every active admin, then the same phone push ("Order #AR-…", total).
+async function announceNewOrder(orderId) {
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    select: { id: true, orderNumber: true, fullName: true, city: true, total: true },
+  })
+  if (!order) return
+  const admins = await prisma.admin.findMany({ where: { isActive: true, status: 'ACTIVE' }, select: { id: true } })
+  if (admins.length) {
+    await prisma.notification.createMany({
+      data: admins.map((adm) => ({
+        adminId: adm.id,
+        type: 'NEW_ORDER',
+        orderId: order.id,
+        title: 'طلب جديد',
+        message: `طلب جديد رقم #${order.orderNumber} من ${order.fullName} (${order.city}) بقيمة ${order.total} د.م`,
+        isRead: false,
+      })),
+    })
+  }
+  await sendOrderPushNotificationToAdmins({ order })
+}
+
 // Stock side-effects and order status update commit in one Serializable transaction.
 // applyStockAndUpdateOrderStatus locks the order row, runs stock deduction/restoration
 // if needed, then updates order.status — all atomically, preventing partial commits.
@@ -184,7 +208,7 @@ const MANUAL_STATUS_PATH = {
  * Order typed by an admin (WhatsApp, phone, in-store…). Separate from the
  * storefront checkout: catalog prices are the default but may be overridden
  * per line, shipping is computed like the storefront unless given. No customer
- * notification or Meta event is sent; the owner gets a status push.
+ * notification or Meta event is sent; admins are alerted as for a site order.
  */
 export async function createManualOrder(input, admin) {
   const cityKey = (await resolveCity(input.city))?.name ?? null
@@ -317,7 +341,7 @@ export async function createManualOrder(input, admin) {
     await shippingService.onOrderStatusChange(created, 'CONFIRMED').catch(() => {})
   }
 
-  notifyStatus(created.id, `New order · ${ORDER_STATUS_EN[input.status]}`).catch(() => {})
+  announceNewOrder(created.id).catch((err) => console.error('[ADMIN_PUSH] new manual order alert failed:', err.message))
 
   return getOrder(created.id)
 }

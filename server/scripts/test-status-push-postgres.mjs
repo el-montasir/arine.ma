@@ -85,6 +85,7 @@ async function cleanup() {
   await prisma.order.deleteMany({ where: { phone: PHONE } })
   await prisma.customer.deleteMany({ where: { phone: PHONE } })
   await prisma.product.deleteMany({ where: { title: { startsWith: PREFIX } } })
+  await prisma.notification.deleteMany({ where: { admin: { username: 'push_test_admin' } } })
   await prisma.admin.deleteMany({ where: { username: 'push_test_admin' } })
   await prisma.setting.deleteMany({ where: { key: { in: ['shipping.flat_fee', 'shipping.city_prices', 'shipping.active_provider'] } } })
   invalidateShippingCache()
@@ -123,9 +124,12 @@ try {
   )
   await settle()
   let p = mine(n).find((x) => x.data?.orderId === order.id)
-  assertEqual(p?.title, `${order.orderNumber} · New order · Pending`, 'New manual order notified')
-  assertEqual(p?.body, 'Youssef Push', 'Body has the customer name')
+  assertEqual(p?.title, `Order #${order.orderNumber}`, 'Typed order notified like a site order')
+  assertEqual(p?.body, `${order.total} DH`, 'Same body as a site order (total)')
+  assertEqual(p?.data?.type, 'NEW_ORDER', 'Counts as a new order (app badge)')
   assertEqual(p?.data?.url, `/orders/${order.id}`, 'Tap opens the order')
+  const bell = await prisma.notification.findFirst({ where: { adminId: admin.id, orderId: order.id, type: 'NEW_ORDER' } })
+  assertEqual(Boolean(bell), true, 'Bell notification in the admin, like a site order')
 
   // ── Status changed in the panel: CONFIRMED registers the parcel first ──
   n = pushed.length
