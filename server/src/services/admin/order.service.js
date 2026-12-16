@@ -9,6 +9,8 @@ import { pickPrimaryImageUrl, widthsForImageUrl } from '../../lib/image-metadata
 import { ORDER_STATUSES } from '../../validators/admin/order.validator.js'
 import { shippingService } from '../shipping/index.js'
 import { applyStockAndUpdateOrderStatus, StockConflictError } from '../stock/stock.service.js'
+import { sendOrderStatusPush } from './push.service.js'
+import { ORDER_STATUS_EN } from '../shipping/digylog-statuses.js'
 
 const INCLUDE_ITEMS = {
   items: true,
@@ -117,6 +119,16 @@ export async function getOrder(id) {
   return serializeAdminOrder(order)
 }
 
+// Push to the owner after a status change made in the panel or by an AI key.
+// Read after the courier hand-off so a fresh tracking number is included.
+async function notifyStatus(orderId, statusText) {
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    select: { id: true, orderNumber: true, fullName: true, shipment: { select: { tracking: true } } },
+  })
+  if (order) await sendOrderStatusPush({ order, statusText, tracking: order.shipment?.tracking || null })
+}
+
 // Stock side-effects and order status update commit in one Serializable transaction.
 // applyStockAndUpdateOrderStatus locks the order row, runs stock deduction/restoration
 // if needed, then updates order.status — all atomically, preventing partial commits.
@@ -131,6 +143,8 @@ export async function updateOrderStatus(id, status, actorAdminId = null) {
 
   // Provider-independent dispatch hook (safe, logs errors without blocking status update)
   await shippingService.onOrderStatusChange(updated, status).catch(() => {})
+
+  if (existing.status !== status) notifyStatus(id, ORDER_STATUS_EN[status]).catch(() => {})
 
   return serializeAdminOrder(updated)
 }
@@ -169,8 +183,8 @@ const MANUAL_STATUS_PATH = {
 /**
  * Order typed by an admin (WhatsApp, phone, in-store…). Separate from the
  * storefront checkout: catalog prices are the default but may be overridden
- * per line, shipping is computed like the storefront unless given, and no
- * customer notification, push or Meta event is sent.
+ * per line, shipping is computed like the storefront unless given. No customer
+ * notification or Meta event is sent; the owner gets a status push.
  */
 export async function createManualOrder(input, admin) {
   const cityKey = (await resolveCity(input.city))?.name ?? null
@@ -302,6 +316,8 @@ export async function createManualOrder(input, admin) {
   if (input.status !== 'PENDING') {
     await shippingService.onOrderStatusChange(created, 'CONFIRMED').catch(() => {})
   }
+
+  notifyStatus(created.id, `New order · ${ORDER_STATUS_EN[input.status]}`).catch(() => {})
 
   return getOrder(created.id)
 }

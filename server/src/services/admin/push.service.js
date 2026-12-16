@@ -276,3 +276,55 @@ export async function sendOrderPushNotificationToAdmins({ order }) {
     console.error('[ADMIN_PUSH] Unexpected error in sendOrderPushNotificationToAdmins:', err.message)
   }
 }
+
+/**
+ * Push to every active admin when an order's status changes: from the courier
+ * (DIGYLOG), from the admin panel, or from an AI key. One notification per
+ * change (unique tag), so the order's history stays on the phone.
+ *
+ * Title: "AR-… · <status>". Body: customer name · courier tracking, and the
+ * courier's reason on a second line when there is one.
+ */
+export async function sendOrderStatusPush({ order, statusText, tracking = null, reason = null }) {
+  try {
+    if (!order?.id || !statusText || !ensureVapidConfigured()) return
+
+    const subscriptions = await prisma.adminPushSubscription.findMany({
+      where: { admin: { isActive: true, status: 'ACTIVE' } },
+    })
+    if (!subscriptions.length) return
+
+    const firstLine = [order.fullName, tracking].filter(Boolean).join(' · ')
+    const body = [firstLine, reason ? `Reason: ${reason}` : null].filter(Boolean).join('\n')
+    const payload = JSON.stringify({
+      title: `${order.orderNumber || `#${order.id}`} · ${statusText}`,
+      body: body || statusText,
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
+      tag: `order-status-${order.id}-${Date.now()}`,
+      data: { url: `/orders/${order.id}`, orderId: order.id, orderNumber: order.orderNumber, type: 'ORDER_STATUS' },
+    })
+
+    const results = await Promise.allSettled(
+      subscriptions.map(async (sub) => {
+        try {
+          await webpush.sendNotification(
+            { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+            payload,
+            { urgency: 'high', TTL: 86400 }
+          )
+        } catch (err) {
+          // Expired or unsubscribed device: forget it.
+          if (err.statusCode === 410 || err.statusCode === 404) {
+            await prisma.adminPushSubscription.delete({ where: { id: sub.id } }).catch(() => {})
+          }
+          throw err
+        }
+      })
+    )
+    const failed = results.filter((r) => r.status === 'rejected').length
+    if (failed) console.warn(`[ADMIN_PUSH] status push: ${failed}/${subscriptions.length} deliveries failed`)
+  } catch (err) {
+    console.error('[ADMIN_PUSH] status push failed:', err.message)
+  }
+}

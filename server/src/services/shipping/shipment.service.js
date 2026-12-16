@@ -2,6 +2,8 @@ import { prisma } from '../../lib/prisma.js'
 import { getParcel, deleteParcel } from './digylog.client.js'
 import { applyStockAndUpdateOrderStatus } from '../stock/stock.service.js'
 import { logActivity } from '../admin/activity-log.service.js'
+import { sendOrderStatusPush } from '../admin/push.service.js'
+import { courierStatusEnglish } from './digylog-statuses.js'
 
 // DIGYLOG status ids (GET /statuses) that move the order in the panel.
 // Everything else (postponed, unreachable, in a hub…) is shown, not applied.
@@ -118,6 +120,17 @@ export async function syncShipment(tracking, extra = {}) {
       ...(extra.driverPhone !== undefined ? { driverPhone: extra.driverPhone || null } : {}),
     },
   })
+
+  // Tell the owner about every courier change, however small. The 15-minute
+  // sync re-reads unchanged parcels, so only a real change notifies.
+  if (parcel.statusId !== shipment.statusId || parcel.statusLabel !== shipment.statusLabel) {
+    sendOrderStatusPush({
+      order: shipment.order,
+      statusText: courierStatusEnglish(parcel.statusId, parcel.statusLabel),
+      tracking,
+      reason: extra.motif || null,
+    }).catch(() => {})
+  }
 
   const next = nextOrderStatus(shipment.order.status, parcel.statusId)
   if (next) {
