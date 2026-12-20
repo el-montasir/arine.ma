@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client'
 import { prisma } from '../../lib/prisma.js'
 import { ApiError } from '../../utils/api-error.js'
 import { orderFinance } from '../../utils/admin-finance.js'
-import { generateOrderNumber } from '../../utils/order-number.js'
+import { freeOrderNumber } from '../../utils/order-number.js'
 import { calcShipping } from '../../utils/shipping.js'
 import { resolveCity } from '../shipping/digylog.client.js'
 import { pickPrimaryImageUrl, widthsForImageUrl } from '../../lib/image-metadata.js'
@@ -298,7 +298,7 @@ export async function createManualOrder(input, admin) {
       try {
         return await tx.order.create({
           data: {
-            orderNumber: generateOrderNumber(),
+            orderNumber: await freeOrderNumber(tx),
             fullName: input.fullName,
             phone: input.phone,
             city: input.city,

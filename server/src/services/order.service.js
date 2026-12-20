@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '../lib/prisma.js'
-import { generateOrderNumber } from '../utils/order-number.js'
+import { freeOrderNumber, normalizeOrderNumber } from '../utils/order-number.js'
 import { calcShipping } from '../utils/shipping.js'
 import { resolveCity } from './shipping/digylog.client.js'
 import { recordOrderAttribution } from './marketing/attribution.service.js'
@@ -222,7 +222,7 @@ export async function createOrder(input) {
       try {
         order = await tx.order.create({
           data: {
-            orderNumber: generateOrderNumber(),
+            orderNumber: await freeOrderNumber(tx),
             fullName: input.fullName,
             phone: input.phone,
             city: input.city,
@@ -382,7 +382,7 @@ export async function findOrders() {
  */
 export async function findOrder(orderNumber) {
   return prisma.order.findUnique({
-    where: { orderNumber },
+    where: { orderNumber: normalizeOrderNumber(orderNumber) }, // "ar-4tb8" works too
     include: { items: true, packageItems: true, shipment: { select: { tracking: true, statusId: true } } },
   })
 }

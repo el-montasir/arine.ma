@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ORDER_NUMBER_RE } from '../utils/order-number.js'
 
 // Payment method — only Cash-on-Delivery for now; adding more later means
 // extending this enum (and the Prisma PaymentMethod enum).
@@ -82,5 +83,6 @@ export const createOrderSchema = z
   )
 
 export const getOrderParamsSchema = z.object({
-  orderNumber: z.string().trim().regex(/^AR-\d{8}-\d{4}$/),
+  // New AR-XXXX and old AR-YYYYMMDD-XXXX numbers, any case.
+  orderNumber: z.string().trim().toUpperCase().regex(ORDER_NUMBER_RE),
 })
